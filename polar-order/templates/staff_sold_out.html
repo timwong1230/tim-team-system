@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">SOLD OUT</div>
+    <a class="pill" href="/staff/board?pin={{ pin }}">← Board</a>
+  </div>
+  <div class="hero">
+    <h1>Sold out items</h1>
+    <p>Tap an item to mark it sold out. Guests stop seeing it straight away. Staff still see it with a red “Sold out” tag. Tap again when it is back.</p>
+  </div>
+
+  <div class="sold-out-tools">
+    <input class="field" id="soldOutSearch" type="search" placeholder="Search item…" autocomplete="off" />
+    <label class="sold-out-filter">
+      <input type="checkbox" id="soldOutOnly" />
+      <span>Only sold out (<span id="soldOutCount">{{ sold_out_count }}</span>)</span>
+    </label>
+  </div>
+
+  {% for cat in menu %}
+  <section class="sold-out-cat" data-cat>
+    <h2>{{ cat['name'] }}</h2>
+    {% for item in cat['items'] %}
+    <button
+      type="button"
+      class="sold-out-row{% if item['sold_out'] %} is-sold-out{% endif %}"
+      data-id="{{ item['id'] }}"
+      data-search="{{ (item['name'] ~ ' ' ~ (item['unit'] or '') ~ ' ' ~ cat['name'])|lower }}"
+      aria-pressed="{{ 'true' if item['sold_out'] else 'false' }}"
+    >
+      <span class="sold-out-name">
+        {{ item['name'] }}{% if item['unit'] %} <span class="muted">({{ item['unit'] }})</span>{% endif %}
+      </span>
+      <span class="sold-out-state">{{ 'Sold out' if item['sold_out'] else 'In stock' }}</span>
+    </button>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const pin = {{ pin|tojson }};
+  const search = document.getElementById("soldOutSearch");
+  const onlyBox = document.getElementById("soldOutOnly");
+  const countEl = document.getElementById("soldOutCount");
+  const toast = document.getElementById("toast");
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add("show");
+    clearTimeout(showToast.t);
+    showToast.t = setTimeout(() => toast.classList.remove("show"), 1800);
+  }
+
+  function applyFilter() {
+    const q = search.value.trim().toLowerCase();
+    const only = onlyBox.checked;
+    document.querySelectorAll("[data-cat]").forEach((sec) => {
+      let shown = 0;
+      sec.querySelectorAll(".sold-out-row").forEach((row) => {
+        const ok = (!q || row.dataset.search.includes(q)) &&
+          (!only || row.classList.contains("is-sold-out"));
+        row.hidden = !ok;
+        if (ok) shown += 1;
+      });
+      sec.hidden = shown === 0;
+    });
+  }
+
+  function paint(row, soldOut) {
+    row.classList.toggle("is-sold-out", soldOut);
+    row.setAttribute("aria-pressed", soldOut ? "true" : "false");
+    row.querySelector(".sold-out-state").textContent = soldOut ? "Sold out" : "In stock";
+  }
+
+  document.querySelectorAll(".sold-out-row").forEach((row) => {
+    row.addEventListener("click", async () => {
+      if (row.disabled) return;
+      const next = !row.classList.contains("is-sold-out");
+      row.disabled = true;
+      paint(row, next);
+      try {
+        const res = await fetch("/api/staff/sold-out", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin, item_id: row.dataset.id, sold_out: next }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "Could not save");
+        countEl.textContent = data.sold_out_count;
+        const name = row.querySelector(".sold-out-name").textContent.trim();
+        showToast(next ? `${name}: sold out` : `${name}: back in stock`);
+      } catch (err) {
+        paint(row, !next);
+        showToast(err.message);
+      } finally {
+        row.disabled = false;
+        applyFilter();
+      }
+    });
+  });
+
+  search.addEventListener("input", applyFilter);
+  onlyBox.addEventListener("change", applyFilter);
+})();
+</script>
+{% endblock %}

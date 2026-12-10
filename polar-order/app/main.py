@@ -51,6 +51,8 @@ from .db import (
     replace_session_payments,
     reset_operational_data,
     session_is_ff_party,
+    set_item_sold_out,
+    sold_out_item_ids,
     update_session_payment_method,
     set_booking_status,
     set_cash_tilt,
@@ -61,6 +63,14 @@ from .db import (
     utc_now,
 )
 from .seats import parent_table_code, parse_table_split
+from .sheet_check import (
+    day_to_check,
+    expected_daily_sales_row,
+    last_sheet_check,
+    run_sheet_check,
+    sheet_check_enabled,
+    sheet_check_loop,
+)
 from .ops_constants import (
     BILL_EDIT_PASSWORD,
     BOSS_CREDIT_METHOD,
@@ -79,13 +89,13 @@ from .pricing import (
 )
 from .receipt import generate_receipt_pdf
 from .reports import (
-    build_daily_sales_sheet_row,
     daily_sales_report,
     format_whatsapp_sales_report,
     item_purchase_report,
     monthly_boss_report,
     monthly_sales_report,
 )
+from .alerts import email_config_gap
 from .backup import backup_loop, backups_enabled, last_backup, run_backup
 from .bank_evidence import save_and_register
 from .bank_import import parse_bank_csv
@@ -120,8 +130,20 @@ HK = ZoneInfo("Asia/Hong_Kong")
 templates = Jinja2Templates(directory=str(ROOT / "templates"))
 
 STAFF_PIN = os.getenv("POLAR_STAFF_PIN", "polar2026")
-# Bump when shipping guest UI/CSS/JS so iPhone Safari cannot keep a stale bundle.
-ASSET_VERSION = os.getenv("POLAR_ASSET_VERSION", "20261127b").strip() or "20261127b"
+def _static_fingerprint() -> str:
+    """Changes whenever any JS, CSS, or photo changes, so iPhone Safari
+    cannot keep a stale bundle and no one has to bump a version by hand."""
+    import hashlib
+
+    digest = hashlib.sha1()
+    static = ROOT / "static"
+    for path in sorted(p for p in static.rglob("*") if p.is_file()):
+        digest.update(str(path.relative_to(static)).encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+ASSET_VERSION = os.getenv("POLAR_ASSET_VERSION", "").strip() or _static_fingerprint()
 templates.env.globals["asset_v"] = ASSET_VERSION
 _subscribers: list[asyncio.Queue] = []
 
@@ -162,10 +184,12 @@ async def lifespan(_: FastAPI):
             )
         except Exception as exc:  # noqa: BLE001 — never block startup
             print(f"[polar] finance sheet boot repair skipped: {exc}", flush=True)
+    check_task = asyncio.create_task(sheet_check_loop()) if sheet_check_enabled() else None
     backup_task = asyncio.create_task(backup_loop()) if backups_enabled() else None
     yield
-    if backup_task:
-        backup_task.cancel()
+    for task in (check_task, backup_task):
+        if task:
+            task.cancel()
 
 
 app = FastAPI(
@@ -393,6 +417,9 @@ def _menu_payload(
     promo = current_promo()
     staff_only_ids = _staff_only_category_ids()
     hidden_items = set() if include_staff_only else _staff_only_item_ids()
+    sold_out = sold_out_item_ids(conn)
+    if not include_staff_only:
+        hidden_items |= sold_out
     cats = conn.execute(
         "SELECT * FROM menu_categories ORDER BY sort_order ASC"
     ).fetchall()
@@ -434,6 +461,7 @@ def _menu_payload(
                 "promo_tag": tag,
                 "image": image or None,
                 "promo_type": cat["promo"],
+                "sold_out": item["id"] in sold_out,
                 "combo_price": None,
                 "serve": serve,
                 # legacy alias for templates during transition
@@ -808,10 +836,18 @@ async def place_order(table_code: str, body: OrderIn):
             raise HTTPException(400, "Add a short message for them")
 
     blocked = _staff_only_item_ids() | {"ff-party-head"}
+    sold_out = sold_out_item_ids(conn)
     for entry in body.items:
         if (entry.item_id or "") in blocked:
             conn.close()
             raise HTTPException(400, "Ask staff to add this item")
+        if (entry.item_id or "") in sold_out:
+            row = conn.execute(
+                "SELECT name FROM menu_items WHERE id = ?", (entry.item_id,)
+            ).fetchone()
+            conn.close()
+            name = row["name"] if row else "This item"
+            raise HTTPException(400, f"Sorry, {name} just sold out. Please remove it from your order.")
 
     try:
         order_id, payload = _create_order(
@@ -847,7 +883,7 @@ def guest_ask_ai(table_code: str, body: AskAIIn):
         history=body.history,
         guest_name=guest_name,
         exclude_category_ids=_staff_only_category_ids(),
-        exclude_item_ids=_staff_only_item_ids(),
+        exclude_item_ids=_staff_only_item_ids() | sold_out_item_ids(conn),
     )
     conn.close()
     return {"ok": True, **result}
@@ -2574,6 +2610,49 @@ def staff_receipt(session_id: int, pin: str = ""):
     )
 
 
+@app.get("/staff/sold-out", response_class=HTMLResponse)
+def staff_sold_out(request: Request, pin: str = ""):
+    if pin != STAFF_PIN:
+        return HTMLResponse("Unauthorized", status_code=401)
+    conn = connect()
+    menu = _menu_payload(conn, include_staff_only=True)
+    conn.close()
+    menu = [cat for cat in menu if cat["items"]]
+    return templates.TemplateResponse(
+        "staff_sold_out.html",
+        {
+            "request": request,
+            "title": "Sold out",
+            "menu": menu,
+            "sold_out_count": sum(i["sold_out"] for c in menu for i in c["items"]),
+            "pin": pin,
+        },
+    )
+
+
+class SoldOutIn(BaseModel):
+    pin: str
+    item_id: str
+    sold_out: bool
+
+
+@app.post("/api/staff/sold-out")
+async def staff_set_sold_out(body: SoldOutIn):
+    if body.pin != STAFF_PIN:
+        raise HTTPException(401, "Bad PIN")
+    conn = connect()
+    item = conn.execute(
+        "SELECT id, name FROM menu_items WHERE id = ? AND available = 1", (body.item_id,)
+    ).fetchone()
+    if not item:
+        conn.close()
+        raise HTTPException(404, "Item not found")
+    set_item_sold_out(conn, item["id"], body.sold_out)
+    count = len(sold_out_item_ids(conn))
+    conn.close()
+    return {"ok": True, "item_id": item["id"], "sold_out": body.sold_out, "sold_out_count": count}
+
+
 @app.get("/staff/qrs", response_class=HTMLResponse)
 def staff_qrs(request: Request, pin: str = ""):
     if pin != STAFF_PIN:
@@ -2700,6 +2779,9 @@ def staff_reports(request: Request, pin: str = "", day: str = "", month: str = "
             "month": f"{year}-{mon:02d}",
             "sheets_sync_ready": sheets_configured(),
             "sheets_sync_gap": sheets_config_gap(),
+            "sheet_check": last_sheet_check(),
+            "sheet_check_day": day_to_check().isoformat(),
+            "alert_email_gap": email_config_gap(),
             "last_backup": last_backup(),
         },
     )
@@ -3003,18 +3085,7 @@ def _sync_daily_sales_for_biz(biz: date) -> dict[str, Any]:
         raise SheetsNotConfigured(
             "Set POLAR_DAILY_SALES_SHEET_ID and POLAR_GSPREAD_KEY on the server."
         )
-    conn = connect()
-    daily = daily_sales_report(conn, biz)
-    monthly = monthly_sales_report(conn, biz.year, biz.month)
-    conn.close()
-    row = build_daily_sales_sheet_row(
-        business_date=biz,
-        by_payment_method=daily["by_payment_method"],
-        claims_total=float(daily["claims_total"]),
-        daily_sales=float(daily["gross_sales"]),
-        cash_tilt=float(daily["cash_tilt"]),
-        monthly_total=float(monthly["gross_sales"]),
-    )
+    row, _ = expected_daily_sales_row(biz)
     return upsert_daily_sales_row(row)
 
 
@@ -3135,6 +3206,20 @@ def staff_repair_finance_sheet(
         raise HTTPException(
             502, f"Finance sheet repair failed: {format_sheets_error(exc)}"
         ) from exc
+
+
+@app.post("/api/staff/sheet-check")
+async def staff_sheet_check(pin: str = Form(...), day: str = Form("")):
+    """Run the morning Daily_Sales check now. No email: the result shows on screen."""
+    if pin != STAFF_PIN:
+        raise HTTPException(401, "Unauthorized")
+    if not sheets_configured():
+        raise HTTPException(503, sheets_config_gap() or "Google Sheet sync is not set up")
+    try:
+        biz = date.fromisoformat(day) if day else day_to_check()
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid business date") from exc
+    return await asyncio.to_thread(run_sheet_check, biz, send_email=False)
 
 
 @app.post("/api/staff/sync-daily-sales")
