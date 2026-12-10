@@ -49,14 +49,6 @@ def builtin_guest_row() -> list:
     ]
 
 
-def _normalize_password_cell(value) -> str:
-    """Sheets sometimes stores 1234 as float → '1234.0'."""
-    text = str(value if value is not None else "").strip()
-    if text.endswith(".0") and text[:-2].isdigit():
-        return text[:-2]
-    return text
-
-
 def get_clean_users() -> pd.DataFrame:
     """Active accounts that may log in (includes Guest trial users)."""
     df = read_data("users")
@@ -182,21 +174,33 @@ def ensure_guest_user() -> bool:
 
 
 def login(u: str, p: str):
+    from tt_core import passwords
+
     uname = str(u or "").strip()
     pw = str(p or "")
 
     def _match(frame: pd.DataFrame):
         if frame is None or frame.empty:
             return []
-        frame = frame.copy()
-        frame["password"] = frame["password"].map(_normalize_password_cell)
-        hit = frame[
-            (frame["username"].astype(str).str.strip().str.lower() == uname.lower())
-            & (frame["password"] == pw)
-        ]
-        return hit.values.tolist() if not hit.empty else []
+        hit = frame[frame["username"].astype(str).str.strip().str.lower() == uname.lower()]
+        for _, row in hit.iterrows():
+            if passwords.verify_password(row.get("password"), pw):
+                try:
+                    from tt_core.accounts import upgrade_after_login
 
-    rows = _match(get_clean_users())
+                    upgrade_after_login(str(row["username"]), row.get("password"), pw)
+                except Exception:
+                    pass
+                return [row.tolist()]
+        return []
+
+    def _known(frame: pd.DataFrame) -> bool:
+        if frame is None or frame.empty:
+            return False
+        return bool((frame["username"].astype(str).str.strip().str.lower() == uname.lower()).any())
+
+    users = get_clean_users()
+    rows = _match(users)
     if rows:
         return rows
 
@@ -207,16 +211,20 @@ def login(u: str, p: str):
             ensure_seed_users(only=uname)
         except Exception:
             pass
-        rows = _match(get_clean_users())
+        users = get_clean_users()
+        rows = _match(users)
         if rows:
             return rows
-        # Last resort: accept seeded credentials even if cache still empty
-        for username, password, role in SEED_USERS:
-            if username.lower() == uname.lower() and password == pw:
-                return [_seed_user_row(username, password, role)]
+        # Last resort only when the account is missing entirely (empty cache /
+        # Sheets down). Never once it exists, or a changed password could be
+        # bypassed with the public seed password.
+        if not _known(users):
+            for username, password, role in SEED_USERS:
+                if username.lower() == uname.lower() and password == pw:
+                    return [_seed_user_row(username, password, role)]
 
     # Built-in trial guest (explicit path kept for clarity)
-    if is_guest_account(uname) and pw == GUEST_PASSWORD:
+    if is_guest_account(uname) and pw == GUEST_PASSWORD and not _known(users):
         return [builtin_guest_row()]
     return []
 
@@ -236,10 +244,6 @@ def proc_img(f):
 
 def update_avt(u, i):
     update_user_field(u, "avatar", i)
-
-
-def update_pw(u, p):
-    update_user_field(u, "password", p)
 
 
 def _act_points(t: str) -> int:

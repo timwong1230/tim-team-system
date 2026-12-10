@@ -62,7 +62,6 @@ from tt_core.data import (
     upd_fyc,
     upd_rec,
     update_avt,
-    update_pw,
 )
 
 try:
@@ -893,6 +892,7 @@ def _do_logout() -> None:
     st.session_state.pop("role", None)
     st.session_state.pop("avatar", None)
     st.session_state.pop("_tt_last_active", None)
+    st.session_state.pop("_pw_change_cleared", None)
     st.session_state["_tt_logout_block"] = True
     try:
         from tt_core.auth_persist import clear_browser_session
@@ -1019,6 +1019,7 @@ if not st.session_state["logged_in"]:
                 }
             )
             st.session_state.pop("_notif_checked_this_login", None)
+            st.session_state.pop("_pw_change_cleared", None)
             st.session_state.pop("_notif_pending_payload", None)
             try:
                 from tt_core.auth_persist import persist_browser_session, touch_activity
@@ -1177,6 +1178,42 @@ except Exception as e:
     st.info("請重新登入。若仍然 Oh no：右下角紅色 Manage app → ⋮ → Reboot app。")
     st.stop()
 
+# Starter (1234) or Leader-issued temporary password → must set a new one first.
+if not st.session_state.get("_pw_change_cleared"):
+    try:
+        from tt_core.accounts import needs_password_change
+
+        _must_change_pw = needs_password_change(
+            str(st.session_state.get("user") or ""), str(st.session_state.get("role") or "")
+        )
+    except Exception:
+        _must_change_pw = False
+    if _must_change_pw:
+        from tt_core.accounts import change_password
+        from tt_core.passwords import validate_new_password
+
+        _pl, _pc, _pr = st.columns([1, 1.4, 1]) if not MOBILE else (None, st.container(), None)
+        with _pc:
+            st.markdown("### 🔐 請先設定你自己嘅密碼")
+            st.caption("你而家用緊預設／臨時密碼。為咗保護團隊同客戶資料，請設定新密碼先可以繼續。")
+            with st.form("force_pw_change"):
+                _new_pw = st.text_input("新密碼（最少 6 個字）", type="password")
+                _new_pw2 = st.text_input("再輸入一次", type="password")
+                _submit = st.form_submit_button("確認更改", type="primary", use_container_width=True)
+            if _submit:
+                _err = validate_new_password(st.session_state["user"], _new_pw, _new_pw2)
+                if _err:
+                    st.error(_err)
+                else:
+                    change_password(st.session_state["user"], _new_pw)
+                    st.session_state["_pw_change_cleared"] = True
+                    st.toast("密碼已更新", icon="✅")
+                    st.rerun()
+            if st.button("登出", key="force_pw_logout"):
+                _do_logout()
+        st.stop()
+    st.session_state["_pw_change_cleared"] = True
+
 # Sales / recruit tools live under hubs so mobile top-nav stays short.
 CLIENT_TOOLS_MENU = "🧰 客戶工具"
 CLIENT_TOOL_LABELS = [
@@ -1224,6 +1261,7 @@ else:
             menu_items.insert(dash_i + 1, "🔄 業績報告同步")
         except ValueError:
             menu_items.insert(3, "🔄 業績報告同步")
+        menu_items.append("👥 帳戶管理")
         menu_items.append("🩺 系統狀態")
     menu_items.append("👤 設定")
 
@@ -1236,6 +1274,7 @@ if is_guest:
         "🏅 龍虎榜",
         "🔄 業績報告同步",
         "🩺 系統狀態",
+        "👥 帳戶管理",
         RECRUIT_TOOLS_MENU,
     }
     if st.session_state.get("_menu_choice") in _ops_menus:
@@ -1435,6 +1474,11 @@ elif "保險公司新人" in menu or "Package 對比" in menu:
     _safe_page("招募工具", page_recruit_tools)
 elif "準客戶名單" in menu or "Prospect List" in menu:
     _safe_page("準客戶名單", page_prospect_list)
+elif "帳戶管理" in menu:
+    if is_leader:
+        _safe_page("帳戶管理", page_accounts)
+    else:
+        st.warning("只有 Leader 可以管理帳戶")
 elif "系統狀態" in menu:
     if is_leader:
         _safe_page("系統狀態", page_system_health)
