@@ -223,6 +223,12 @@ def init_db() -> None:
             claims_json TEXT NOT NULL DEFAULT '[]',
             updated_at TEXT NOT NULL
         );
+
+        -- Separate from menu_items.available, which sync_menu resets on every boot.
+        CREATE TABLE IF NOT EXISTS sold_out_items (
+            item_id TEXT PRIMARY KEY,
+            since TEXT NOT NULL
+        );
         """
     )
     conn.commit()
@@ -1138,6 +1144,21 @@ def count_daily_report_snapshots(conn: sqlite3.Connection) -> int:
     return int(
         conn.execute("SELECT COUNT(*) AS c FROM daily_report_snapshots").fetchone()["c"]
     )
+
+
+def sold_out_item_ids(conn: sqlite3.Connection) -> set[str]:
+    return {r["item_id"] for r in conn.execute("SELECT item_id FROM sold_out_items")}
+
+
+def set_item_sold_out(conn: sqlite3.Connection, item_id: str, sold_out: bool) -> None:
+    if sold_out:
+        conn.execute(
+            "INSERT OR IGNORE INTO sold_out_items (item_id, since) VALUES (?, ?)",
+            (item_id, utc_now()),
+        )
+    else:
+        conn.execute("DELETE FROM sold_out_items WHERE item_id = ?", (item_id,))
+    conn.commit()
 
 
 def reset_operational_data(conn: sqlite3.Connection) -> dict[str, int]:
