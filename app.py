@@ -1130,6 +1130,12 @@ try:
     init_db_gs()
 except Exception:
     pass
+try:
+    from tt_core.db import flush_pending_writes
+
+    flush_pending_writes(min_interval_sec=60)
+except Exception:
+    pass
 
 # Drop legacy DataFrame session payloads before any page work (Cloud crash risk)
 try:
@@ -1218,6 +1224,7 @@ else:
             menu_items.insert(dash_i + 1, "🔄 業績報告同步")
         except ValueError:
             menu_items.insert(3, "🔄 業績報告同步")
+        menu_items.append("🩺 系統狀態")
     menu_items.append("👤 設定")
 
 # Guest bookmarks pointing at ops pages → send home
@@ -1228,6 +1235,7 @@ if is_guest:
         "📝 打卡 Check-in",
         "🏅 龍虎榜",
         "🔄 業績報告同步",
+        "🩺 系統狀態",
         RECRUIT_TOOLS_MENU,
     }
     if st.session_state.get("_menu_choice") in _ops_menus:
@@ -1317,6 +1325,32 @@ if conn["level"] == "degraded":
         icon="📡",
     )
 
+try:
+    from tt_core import write_queue as _wq
+
+    _pending_n = _wq.count()
+except Exception:
+    _pending_n = 0
+if _pending_n:
+    _wc1, _wc2 = st.columns([4, 1])
+    with _wc1:
+        st.error(
+            f"有 {_pending_n} 筆資料未寫入雲端（已暫存本機，連線恢復後自動補寫）。"
+            + ("詳情睇「🩺 系統狀態」。" if is_leader else "如持續出現請通知 Leader。"),
+            icon="⚠️",
+        )
+    with _wc2:
+        if st.button("立即重試", key="pending_writes_retry", use_container_width=True):
+            from tt_core.db import flush_pending_writes
+
+            with st.spinner("補寫中…"):
+                _res = flush_pending_writes(force=True) or {}
+            if _res.get("failed"):
+                st.toast(f"仲有 {_res.get('left')} 筆未成功：{_res['failed']}"[:120], icon="⚠️")
+            else:
+                st.toast("已全部補寫到雲端", icon="✅")
+                st.rerun()
+
 # Global Iris banner kept light — Admin home has the actionable CTA.
 if is_leader and "我的主頁" not in str(menu or ""):
     try:
@@ -1401,6 +1435,11 @@ elif "保險公司新人" in menu or "Package 對比" in menu:
     _safe_page("招募工具", page_recruit_tools)
 elif "準客戶名單" in menu or "Prospect List" in menu:
     _safe_page("準客戶名單", page_prospect_list)
+elif "系統狀態" in menu:
+    if is_leader:
+        _safe_page("系統狀態", page_system_health)
+    else:
+        st.warning("只有 Leader 可以睇系統狀態")
 elif "設定" in menu:
     _safe_page("設定", page_profile)
 

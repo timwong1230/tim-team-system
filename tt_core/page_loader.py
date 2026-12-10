@@ -34,6 +34,7 @@ PAGE_MODULES: tuple[str, ...] = (
     "recruit_compare",
     "prospects",
     "profile",
+    "system_health",
 )
 
 _lock = threading.Lock()
