@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "dino-letters"
-HTML = (GAME / "index.html").read_text(encoding="utf-8")
+# dino-letters/index.html is now a redirect; the game lives in Dino World.
+HTML = (ROOT / "dino-world" / "abc.html").read_text(encoding="utf-8")
 
 
 def test_game_files_exist():
@@ -15,6 +16,11 @@ def test_game_files_exist():
     assert (GAME / "fonts" / "andika-400.woff2").is_file()
     assert (GAME / "fonts" / "andika-700.woff2").is_file()
     assert (GAME / "fonts" / "OFL.txt").is_file()
+
+
+def test_legacy_url_redirects_to_dino_world():
+    legacy = (GAME / "index.html").read_text(encoding="utf-8")
+    assert "../dino-world/abc.html" in legacy
 
 
 def test_ipad_shell_and_offline():

@@ -47,7 +47,7 @@ def test_root_menu_uses_client_and_recruit_hubs():
         _APP.index("RECRUIT_TOOL_LABELS = [") : _APP.index("]", _APP.index("RECRUIT_TOOL_LABELS = ["))
     ]
     # Leaf tools must not sit in the root menu_items list literal
-    menu_block_start = _APP.index("menu_items = [")
+    menu_block_start = _APP.index("else:\n    menu_items = [")  # member menu (guest list comes first)
     menu_block_end = _APP.index("]", menu_block_start)
     menu_block = _APP[menu_block_start:menu_block_end]
     for leaf in (

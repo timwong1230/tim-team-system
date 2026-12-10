@@ -18,7 +18,7 @@ def test_dark_mode_media_query():
     assert "--bg: #0F1419" in CUSTOM_CSS
     assert "--ink: #E8EAED" in CUSTOM_CSS
     # Widget labels forced readable
-    assert 'div[role="radiogroup"] label' in CUSTOM_CSS
+    assert ".stRadio label" in CUSTOM_CSS
     assert "stWidgetLabel" in CUSTOM_CSS
 
 
