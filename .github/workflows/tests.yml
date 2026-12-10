@@ -34,7 +34,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q $(tr -d '\r' < packages.txt)
       - run: pip install -r requirements.txt pytest
       - name: Syntax check
-        run: python -m compileall -q app.py tt_core
+        run: python -m compileall -q app.py tt_core m2_pages
       - name: pytest
         # Polar tests import a different `app` module and pin an older starlette;
         # they run in polar-tests.yml.

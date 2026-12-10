@@ -45,7 +45,7 @@ def test_mobile_top_nav_only_forces_on_pending():
     assert "st.button" in src
 
 
-def test_nav_pending_roundtrip_simulation():
+def test_nav_pending_roundtrip_simulation(monkeypatch):
     """Programmatic jump syncs once; later user pick is not overwritten."""
     from tt_core import mobile as mob
 
@@ -76,7 +76,7 @@ def test_nav_pending_roundtrip_simulation():
         def button(label, **kwargs):
             return False
 
-    mob.st = FakeSt()
+    monkeypatch.setattr(mob, "st", FakeSt())
 
     mob.go_menu("📝 打卡 Check-in")
     assert ss["_menu_choice"] == "📝 打卡 Check-in"
@@ -150,7 +150,7 @@ def test_phone_top_nav_blocks_text_selection():
     assert "st.button" in nav_src
 
 
-def test_phone_top_nav_closes_popover_after_pick():
+def test_phone_top_nav_closes_popover_after_pick(monkeypatch):
     """Selecting a page must remount the popover closed (new key nonce)."""
     from tt_core import mobile as mob
 
@@ -186,7 +186,7 @@ def test_phone_top_nav_closes_popover_after_pick():
                 return True
             return False
 
-    mob.st = FakeSt()
+    monkeypatch.setattr(mob, "st", FakeSt())
     items = ["🏠 我的主頁", "📋 準客戶名單", "📝 打卡 Check-in"]
 
     # First render: button click bumps nonce and reruns
