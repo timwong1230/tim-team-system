@@ -86,6 +86,7 @@ from .reports import (
     monthly_boss_report,
     monthly_sales_report,
 )
+from .backup import backup_loop, backups_enabled, last_backup, run_backup
 from .bank_evidence import save_and_register
 from .bank_import import parse_bank_csv
 from .sheets_sync import (
@@ -161,7 +162,10 @@ async def lifespan(_: FastAPI):
             )
         except Exception as exc:  # noqa: BLE001 — never block startup
             print(f"[polar] finance sheet boot repair skipped: {exc}", flush=True)
+    backup_task = asyncio.create_task(backup_loop()) if backups_enabled() else None
     yield
+    if backup_task:
+        backup_task.cancel()
 
 
 app = FastAPI(
@@ -2696,8 +2700,19 @@ def staff_reports(request: Request, pin: str = "", day: str = "", month: str = "
             "month": f"{year}-{mon:02d}",
             "sheets_sync_ready": sheets_configured(),
             "sheets_sync_gap": sheets_config_gap(),
+            "last_backup": last_backup(),
         },
     )
+
+
+@app.post("/api/staff/backup-now")
+async def staff_backup_now(pin: str = Form(...)):
+    if pin != STAFF_PIN:
+        raise HTTPException(401, "Unauthorized")
+    try:
+        return await asyncio.to_thread(run_backup)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"Backup failed: {exc}") from exc
 
 
 class ClaimBody(BaseModel):
