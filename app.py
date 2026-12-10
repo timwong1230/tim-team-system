@@ -249,6 +249,7 @@ def get_quarterly_catalog(quarter: str, kind: str) -> dict:
                         "title": title,
                         "detail": str(r.get("detail", "") or "").strip(),
                         "note": str(r.get("note", "") or "").strip(),
+                        "section": str(r.get("section", "") or "").strip(),
                         "sort": int(pd.to_numeric(r.get("sort", 0), errors="coerce") or 0),
                     }
                 )
