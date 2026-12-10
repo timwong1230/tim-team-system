@@ -235,6 +235,25 @@
     <p class="muted" id="sheetCheckMsg" style="margin-top:10px;margin-bottom:0;white-space:pre-wrap"></p>
 
     <hr class="claim-sep" />
+    <h3>Database backup</h3>
+    <p class="muted" style="margin-top:0">
+      每朝 5am 自動備份所有單，上載去 Google Drive，server 保留最近 14 份。
+    </p>
+    <p class="muted" id="backupStatus" style="margin-top:0">
+      {% if last_backup %}
+      上次備份：{{ last_backup.at[:16]|replace('T', ' ') }} · {{ (last_backup.bytes / 1024)|round|int }} KB
+      {% if last_backup.drive_url %}
+      · <a href="{{ last_backup.drive_url }}" target="_blank" rel="noopener">Google Drive</a>
+      {% else %}
+      · <span style="color:#f0c0c0">未上載到 Drive：{{ last_backup.drive_error }}</span>
+      {% endif %}
+      {% else %}
+      未有備份。
+      {% endif %}
+    </p>
+    <button class="ghost" type="button" id="backupNowBtn" style="width:auto">Back up now</button>
+
+    <hr class="claim-sep" />
     <h3>Bank CSV → Finance（Tim）</h3>
     <p class="muted" style="margin-top:0">
       由 HSBC app／網上銀行 download CSV，上載一次。系統自動估 Nature，寫入 <code>Bank_Entries</code>（重複行會 skip）。
@@ -609,6 +628,28 @@
       window.location.reload();
     } catch (err) {
       msg.textContent = err.message || 'Sync failed';
+    }
+  });
+
+  document.getElementById('backupNowBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('backupNowBtn');
+    const msg = document.getElementById('backupStatus');
+    btn.disabled = true;
+    msg.textContent = 'Backing up…';
+    try {
+      const body = new FormData();
+      body.set('pin', PIN);
+      const res = await fetch('/api/staff/backup-now', { method: 'POST', body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Backup failed');
+      const kb = Math.round((data.bytes || 0) / 1024);
+      msg.textContent = data.drive_url
+        ? `Backed up ${data.file} (${kb} KB) to Google Drive.`
+        : `Saved ${data.file} (${kb} KB) on the server. Not on Drive: ${data.drive_error || 'unknown'}`;
+    } catch (err) {
+      msg.textContent = err.message || 'Backup failed';
+    } finally {
+      btn.disabled = false;
     }
   });
 
