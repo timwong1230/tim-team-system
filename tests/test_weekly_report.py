@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import _app_src
+
 import sys
 from pathlib import Path
 
@@ -138,7 +140,7 @@ def test_with_penalties_exclude_tim_from_fine_list():
 
 
 def test_app_uses_weekly_report_helper():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "build_weekly_settlement_report" in src
     assert "filter_checkin_challenge" in src
     assert "暫時唔計 KK" in src

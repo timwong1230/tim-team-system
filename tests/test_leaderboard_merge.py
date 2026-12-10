@@ -10,6 +10,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from tt_core.constants import MDRT_TARGET, RECRUIT_YEAR_TARGET  # noqa: E402
+import _app_src  # noqa: E402
 
 
 def test_recruit_year_target():
@@ -27,7 +28,7 @@ def test_recruit_progress_ratio():
 
 
 def test_app_menu_merged():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     block = src.split("else:\n    menu_items = [")[1].split("]")[0]
     assert "🏅 龍虎榜" in block
     assert "業績龍虎榜" not in block

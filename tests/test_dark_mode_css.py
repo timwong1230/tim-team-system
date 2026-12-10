@@ -10,6 +10,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from tt_core.styles import CUSTOM_CSS  # noqa: E402
+import _app_src  # noqa: E402
 
 
 def test_dark_mode_media_query():
@@ -23,7 +24,7 @@ def test_dark_mode_media_query():
 
 
 def test_mf_steps_use_classes():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert 'class="mf-steps"' in src
     assert 'class="mf-step mf-step-active"' in src
     assert ".mf-step" in CUSTOM_CSS

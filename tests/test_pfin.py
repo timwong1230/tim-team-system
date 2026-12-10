@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tt_core import pfin  # noqa: E402
+import _app_src  # noqa: E402
 
 
 def test_banks_and_illustration_loaded():
@@ -76,7 +77,7 @@ def test_scale_linear_and_irr_sign():
 
 
 def test_app_wires_pfin_into_client_tools():
-    app = (ROOT / "app.py").read_text(encoding="utf-8")
+    app = _app_src.app_source()
     assert "🏦 保費融資計算機" in app
     assert "def page_pfin" in app
     assert 'elif "保費融資" in pick:' in app

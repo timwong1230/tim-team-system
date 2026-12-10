@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import sys
 from pathlib import Path
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -29,7 +30,7 @@ def test_init_db_gs_does_not_prime_all_sheets():
 
 
 def test_page_icon_arg_avoids_pil_open():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     fn = src[src.index("def page_icon_arg") : src.index("try:\n    import tt_core.branding")]
     assert "Image.open" not in fn
     assert "return str(path)" in fn

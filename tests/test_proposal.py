@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -272,7 +273,7 @@ def test_html_and_whatsapp_and_pdf():
 
 
 def test_app_wires_proposal_tool():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "📋 計劃書" in src
     assert "def page_proposal" in src
     assert 'if "計劃書" in pick' in src

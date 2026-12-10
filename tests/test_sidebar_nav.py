@@ -5,12 +5,13 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from unittest.mock import patch
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-_APP = (_ROOT / "app.py").read_text(encoding="utf-8")
+_APP = _app_src.app_source()
 _STYLES = (_ROOT / "tt_core" / "styles.py").read_text(encoding="utf-8")
 
 

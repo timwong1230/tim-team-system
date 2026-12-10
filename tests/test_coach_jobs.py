@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 from unittest.mock import patch
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -170,7 +171,7 @@ def test_sync_job_into_session_appends_assistant():
 
 
 def test_app_has_cancel_and_no_disabled_lock():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     page = src[src.index("def page_coach_tim") : src.index("def page_checkin")]
     assert "cancel_job" in page
     assert "取消等待" in page

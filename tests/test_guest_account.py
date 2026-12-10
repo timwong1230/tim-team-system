@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -160,7 +161,7 @@ def test_login_royce_member_builtin():
 
 
 def test_app_hides_ops_menus_for_guest():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "is_guest" in src
     assert "試用主頁" in src
     assert "get_team_users" in src
@@ -176,7 +177,7 @@ def test_app_hides_ops_menus_for_guest():
 
 
 def test_app_guest_has_logout_path():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "def _do_logout" in src
     assert "guest_home_logout" in src
     assert "flush_pending_logout_clear" in src

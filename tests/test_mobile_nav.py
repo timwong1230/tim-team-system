@@ -6,6 +6,7 @@ import inspect
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -97,7 +98,7 @@ def test_nav_pending_roundtrip_simulation():
 
 
 def test_force_home_once_sets_nav_pending():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "_force_home_once" in src
     assert "def _reset_nav_to_home" in src
     assert "_reset_nav_to_home()" in src
@@ -106,7 +107,7 @@ def test_force_home_once_sets_nav_pending():
 
 def test_login_and_logout_reset_nav_to_home():
     """Fresh login must clear sticky menu keys so user lands on 我的主頁."""
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     login_fn = src[src.index("def _do_login") : src.index("if MOBILE:", src.index("def _do_login"))]
     assert "_reset_nav_to_home()" in login_fn
     assert 'key="sidebar_logout"' in src
@@ -124,7 +125,7 @@ def test_login_and_logout_reset_nav_to_home():
 
 
 def test_app_uses_go_menu_on_home_buttons():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "from tt_core.mobile import" in src
     assert "go_menu" in src
     assert 'go_menu("📝 打卡 Check-in")' in src

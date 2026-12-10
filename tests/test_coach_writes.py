@@ -22,6 +22,7 @@ from tt_core.coach_writes import (  # noqa: E402
     validate_checkin_payload,
 )
 from tt_core.constants import TEMPLATE_FACTFIND  # noqa: E402
+import _app_src  # noqa: E402
 
 
 def _filled_factfind() -> str:
@@ -182,7 +183,7 @@ def test_parse_action_fence():
 
 
 def test_app_has_phase3_ui():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "coach_tim_write_pending" in src
     assert "確認執行寫入" in src
     assert "開打卡待確認稿" in src

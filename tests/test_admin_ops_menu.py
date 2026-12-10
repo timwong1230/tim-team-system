@@ -8,9 +8,10 @@ import pandas as pd
 
 from tt_core.constants import WEEKLY_MIN_ACTS
 from tt_core.data import weekly_activity_shortfall
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
-_APP = (_ROOT / "app.py").read_text(encoding="utf-8")
+_APP = _app_src.app_source()
 
 
 def test_weekly_activity_shortfall_filters_and_sorts():
