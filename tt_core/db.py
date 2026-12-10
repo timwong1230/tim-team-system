@@ -583,6 +583,8 @@ def _set_user_field_on_sheet(username: str, field: str, value: Any) -> bool:
         if not cell:
             return False
         headers = ws.row_values(1)
+        if field not in headers and field in SHEET_SCHEMAS.get("users", []):
+            headers = ensure_headers(ws, "users")
         if field not in headers:
             return False
         ws.update_cell(cell.row, headers.index(field) + 1, value)
