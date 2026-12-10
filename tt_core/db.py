@@ -353,60 +353,127 @@ def run_query_gs(action: str, sheet_name: str, data_dict: dict | None = None, ro
 
     ws = get_sheet(sheet_name)
     if not ws:
-        st.warning("雲端暫時連唔上，已先存在本機快取；稍後按「重新整理」會再同步。")
+        _queue_failed_write(action, sheet_name, data_dict, row_id, "Sheets 連線失敗")
+        st.warning("雲端暫時連唔上，已先存在本機並排隊；連線恢復後會自動補寫。")
         return False
 
     try:
-        if action == "INSERT":
-
-            def _insert():
-                headers = ensure_headers(ws, sheet_name)
-                row_to_add = [str(data_dict.get(h, "")) for h in headers]
-                ws.append_row(row_to_add, value_input_option="USER_ENTERED")
-
-            _with_sheet_retry(_insert)
-
-        elif action == "UPDATE":
-            sheet_row = _with_sheet_retry(lambda: _find_sheet_row_by_id(ws, row_id))
-            if not sheet_row:
-                _restore_sheet_cache(sheet_name)
-                cache_store.touch_status(False, f"update_missing_id:{row_id}")
-                st.error("搵唔到呢筆資料（可能已被刪除）。已還原雲端版本，請重新整理後再試。")
-                return False
-
-            def _update():
-                headers = ws.row_values(1)
-                cells = []
-                for col, val in data_dict.items():
-                    if col in headers:
-                        cells.append(
-                            gspread.Cell(sheet_row, headers.index(col) + 1, str(val))
-                        )
-                if cells:
-                    ws.update_cells(cells, value_input_option="USER_ENTERED")
-
-            _with_sheet_retry(_update)
-
-        elif action == "DELETE":
-            sheet_row = _with_sheet_retry(lambda: _find_sheet_row_by_id(ws, row_id))
-            if not sheet_row:
-                _restore_sheet_cache(sheet_name)
-                cache_store.touch_status(False, f"delete_missing_id:{row_id}")
-                st.error("搵唔到呢筆資料刪除。已還原雲端版本，請重新整理後再試。")
-                return False
-
-            def _delete():
-                ws.delete_rows(sheet_row)
-
-            _with_sheet_retry(_delete)
-
-        cache_store.touch_status(True, "write_ok")
-        soft_invalidate(sheet_name)
-        return True
+        result = _write_to_sheet(ws, action, sheet_name, data_dict, row_id)
     except Exception as e:
         cache_store.touch_status(False, str(e)[:200])
-        st.error(f"雲端寫入失敗（本機已暫存）：{e}")
+        _queue_failed_write(action, sheet_name, data_dict, row_id, str(e))
+        st.error(f"雲端寫入失敗（本機已暫存並排隊重試）：{e}")
         return False
+
+    if result == "missing":
+        _restore_sheet_cache(sheet_name)
+        cache_store.touch_status(False, f"{action.lower()}_missing_id:{row_id}")
+        if action == "DELETE":
+            st.error("搵唔到呢筆資料刪除。已還原雲端版本，請重新整理後再試。")
+        else:
+            st.error("搵唔到呢筆資料（可能已被刪除）。已還原雲端版本，請重新整理後再試。")
+        return False
+
+    cache_store.touch_status(True, "write_ok")
+    soft_invalidate(sheet_name)
+    return True
+
+
+def _write_to_sheet(
+    ws, action: str, sheet_name: str, data_dict: dict, row_id=None, *, replay: bool = False
+) -> str:
+    """Apply one write to the worksheet. Returns ``"ok"`` or ``"missing"``; raises on API errors."""
+    if action == "INSERT":
+
+        def _insert():
+            headers = ensure_headers(ws, sheet_name)
+            row_to_add = [str(data_dict.get(h, "")) for h in headers]
+            if replay and data_dict.get("id") and "id" in headers:
+                # The original append may have landed before the error surfaced.
+                existing = _find_sheet_row_by_id(ws, data_dict["id"])
+                if existing and ws.row_values(existing)[: len(row_to_add)] == row_to_add:
+                    return
+            ws.append_row(row_to_add, value_input_option="USER_ENTERED")
+
+        _with_sheet_retry(_insert)
+        return "ok"
+
+    if action == "UPDATE":
+        sheet_row = _with_sheet_retry(lambda: _find_sheet_row_by_id(ws, row_id))
+        if not sheet_row:
+            return "missing"
+
+        def _update():
+            headers = ws.row_values(1)
+            cells = []
+            for col, val in data_dict.items():
+                if col in headers:
+                    cells.append(gspread.Cell(sheet_row, headers.index(col) + 1, str(val)))
+            if cells:
+                ws.update_cells(cells, value_input_option="USER_ENTERED")
+
+        _with_sheet_retry(_update)
+        return "ok"
+
+    if action == "DELETE":
+        sheet_row = _with_sheet_retry(lambda: _find_sheet_row_by_id(ws, row_id))
+        if not sheet_row:
+            # Already gone counts as done when replaying a queued delete.
+            return "ok" if replay else "missing"
+        _with_sheet_retry(lambda: ws.delete_rows(sheet_row))
+        return "ok"
+
+    raise ValueError(f"unknown action {action}")
+
+
+def _queue_failed_write(action: str, sheet_name: str, data_dict, row_id, error: str) -> None:
+    try:
+        from tt_core import write_queue
+
+        user = ""
+        try:
+            user = str(st.session_state.get("user") or "")
+        except Exception:
+            pass
+        write_queue.enqueue(action, sheet_name, data_dict, row_id, error=error, user=user)
+    except Exception:
+        pass
+
+
+def _replay_item(item: dict) -> bool:
+    sheet_name = str(item.get("sheet") or "")
+    action = str(item.get("action") or "")
+    data = dict(item.get("data") or {})
+    if action == "USER_FIELD":
+        # False = user/column no longer exists; nothing left to sync.
+        _set_user_field_on_sheet(data.get("username", ""), data.get("field", ""), data.get("value", ""))
+        soft_invalidate("users")
+        return True
+    ws = get_sheet(sheet_name)
+    if not ws:
+        raise RuntimeError("Sheets 連線失敗")
+    _write_to_sheet(ws, action, sheet_name, data, item.get("row_id"), replay=True)
+    # "missing" on UPDATE means the row was deleted since — nothing left to sync.
+    soft_invalidate(sheet_name)
+    return True
+
+
+_FLUSH_STATE = {"at": 0.0}
+
+
+def flush_pending_writes(*, force: bool = False, min_interval_sec: float = 30.0) -> dict | None:
+    """Retry queued writes. Throttled so normal reruns stay fast."""
+    from tt_core import write_queue
+
+    if not write_queue.count():
+        return None
+    now = time.time()
+    if not force and now - _FLUSH_STATE["at"] < min_interval_sec:
+        return None
+    _FLUSH_STATE["at"] = now
+    res = write_queue.flush(_replay_item)
+    cache_store.touch_status(res["failed"] is None, "flush_ok" if res["failed"] is None else f"flush:{res['failed']}"[:200])
+    return res
 
 
 @st.cache_resource(show_spinner=False)
@@ -494,28 +561,34 @@ def update_user_field(username: str, field: str, value: Any) -> bool:
             df.loc[mask, field] = str(value)
             cache_store.save_sheet("users", df, source="optimistic")
 
-    ws = get_sheet("users")
-    if not ws:
-        st.warning("雲端暫時連唔上，個人設定已暫存本機。")
-        return False
     try:
-
-        def _upd():
-            cell = ws.find(username)
-            if not cell:
-                return False
-            headers = ws.row_values(1)
-            if field not in headers:
-                return False
-            ws.update_cell(cell.row, headers.index(field) + 1, value)
-            return True
-
-        ok = _with_sheet_retry(_upd)
+        ok = _set_user_field_on_sheet(username, field, value)
         soft_invalidate("users")
         return bool(ok)
     except Exception as e:
-        st.error(f"更新失敗: {e}")
+        _queue_failed_write(
+            "USER_FIELD", "users", {"username": username, "field": field, "value": value}, None, str(e)
+        )
+        st.warning(f"個人設定未能寫入雲端，已排隊稍後補寫：{e}")
         return False
+
+
+def _set_user_field_on_sheet(username: str, field: str, value: Any) -> bool:
+    ws = get_sheet("users")
+    if not ws:
+        raise RuntimeError("Sheets 連線失敗")
+
+    def _upd():
+        cell = ws.find(username)
+        if not cell:
+            return False
+        headers = ws.row_values(1)
+        if field not in headers:
+            return False
+        ws.update_cell(cell.row, headers.index(field) + 1, value)
+        return True
+
+    return bool(_with_sheet_retry(_upd))
 
 
 def connection_banner_state() -> dict:
