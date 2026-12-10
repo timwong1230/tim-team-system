@@ -120,8 +120,20 @@ HK = ZoneInfo("Asia/Hong_Kong")
 templates = Jinja2Templates(directory=str(ROOT / "templates"))
 
 STAFF_PIN = os.getenv("POLAR_STAFF_PIN", "polar2026")
-# Bump when shipping guest UI/CSS/JS so iPhone Safari cannot keep a stale bundle.
-ASSET_VERSION = os.getenv("POLAR_ASSET_VERSION", "20261127b").strip() or "20261127b"
+def _static_fingerprint() -> str:
+    """Changes whenever any JS, CSS, or photo changes, so iPhone Safari
+    cannot keep a stale bundle and no one has to bump a version by hand."""
+    import hashlib
+
+    digest = hashlib.sha1()
+    static = ROOT / "static"
+    for path in sorted(p for p in static.rglob("*") if p.is_file()):
+        digest.update(str(path.relative_to(static)).encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+ASSET_VERSION = os.getenv("POLAR_ASSET_VERSION", "").strip() or _static_fingerprint()
 templates.env.globals["asset_v"] = ASSET_VERSION
 _subscribers: list[asyncio.Queue] = []
 

@@ -873,6 +873,11 @@ button.pill-action:active {
 .badge.new { background: rgba(255,180,84,0.2); color: var(--new); }
 .badge.preparing { background: rgba(120,160,255,0.18); color: #9db7ff; }
 .badge.ready { background: rgba(109,202,168,0.18); color: var(--ok); }
+.order-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.wait-time { font-size: 0.85rem; color: var(--muted, #a8a496); white-space: nowrap; }
+.wait-time.wait-warn { color: #ffb454; font-weight: 700; }
+.wait-time.wait-late { color: #ff7a7a; font-weight: 700; }
+.card.is-late { border-color: rgba(255,122,122,0.8); box-shadow: 0 0 0 1px rgba(255,122,122,0.25); }
 .row {
   display: flex;
   justify-content: space-between;
