@@ -67,7 +67,7 @@ def test_spirit_serve_and_single_mix():
         m = re.search(r"POLAR_SINGLE_MIX_SPIRITS = (\[.*?\]);", html, re.S)
         assert m, "missing POLAR_SINGLE_MIX_SPIRITS"
         embedded = json.loads(m.group(1))
-        assert len(embedded) == len(SINGLE_MIX_SPIRIT_CATS)
+        assert len(embedded) == len(spirits.SINGLE_MIX_SPIRIT_CATS)
         assert {e["name"] for e in embedded} == house_names
         assert not any(
             x in html[m.start() : m.end()]

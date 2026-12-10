@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import os
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -27,8 +28,15 @@ def current_promo(now: datetime | None = None) -> dict:
     - 2pm–5pm Meditation: Shisha $250, drinks 30% off
     - 5pm–8pm Happy Hour: drinks 20% off
     - after 8pm (and before 2pm): regular price
+
+    POLAR_PROMO_NOW (ISO datetime) pins the clock so tests do not depend on
+    the hour they happen to run.
     """
-    now = now or datetime.now(HK)
+    if now is None:
+        pinned = os.getenv("POLAR_PROMO_NOW", "").strip()
+        now = datetime.fromisoformat(pinned) if pinned else datetime.now(HK)
+    if now.tzinfo is not None:
+        now = now.astimezone(HK)
     minutes = now.hour * 60 + now.minute
     if 14 * 60 <= minutes < 17 * 60:
         return {
