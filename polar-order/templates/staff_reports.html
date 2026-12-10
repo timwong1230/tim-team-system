@@ -201,6 +201,40 @@
     <p class="muted" id="sheetSyncMsg" style="margin-top:10px;margin-bottom:0"></p>
 
     <hr class="claim-sep" />
+    <h3>Sheet check（每朝 6 點）</h3>
+    <p class="muted" style="margin-top:0">
+      每朝自動核對昨晚 Daily_Sales 同系統數字。漏咗會自動補返，對唔上就 email 通知。
+      {% if alert_email_gap %}<br /><span style="color:#f0c0c0">Email 未設定：{{ alert_email_gap }}</span>{% endif %}
+    </p>
+    <div id="sheetCheckResult">
+    {% if sheet_check %}
+      {% set sc = sheet_check %}
+      <p style="margin:0 0 6px">
+        <strong>{{ sc.business_date }}</strong> ·
+        {% if sc.status == 'ok' %}<span style="color:var(--ok)">✓ 對得上</span>
+        {% elif sc.status == 'closed' %}<span class="muted">冇營業，唔使核對</span>
+        {% elif sc.status == 'fixed' %}<span style="color:var(--new)">漏咗，已自動補返（row {{ sc.sheet_row }}）</span>
+        {% elif sc.status == 'mismatch' %}<span style="color:var(--danger)">對唔上（row {{ sc.sheet_row }}）</span>
+        {% elif sc.status == 'missing' %}<span style="color:var(--danger)">Sheet 冇呢日</span>
+        {% else %}<span style="color:var(--danger)">核對唔到：{{ sc.error }}</span>{% endif %}
+      </p>
+      {% for d in sc.diffs %}
+      <div class="cart-line"><div>{{ d.field }}</div><div>Sheet {% if d.sheet is number %}${{ '{:,.0f}'.format(d.sheet) }}{% else %}{{ d.sheet or '空白' }}{% endif %} · 系統 ${{ '{:,.0f}'.format(d.system) }}</div></div>
+      {% endfor %}
+    {% else %}
+      <p class="muted" style="margin:0">仲未核對過。</p>
+    {% endif %}
+    </div>
+    {% if sheets_sync_ready %}
+    <button class="ghost" type="button" id="sheetCheckBtn" style="width:auto">Check {{ sheet_check_day }} now</button>
+    {% if sheet_check and sheet_check.status == 'mismatch' %}
+    <button class="ghost" type="button" id="sheetUseSystemBtn" style="width:auto;margin-left:8px"
+            data-day="{{ sheet_check.business_date }}">Use system numbers</button>
+    {% endif %}
+    {% endif %}
+    <p class="muted" id="sheetCheckMsg" style="margin-top:10px;margin-bottom:0;white-space:pre-wrap"></p>
+
+    <hr class="claim-sep" />
     <h3>Bank CSV → Finance（Tim）</h3>
     <p class="muted" style="margin-top:0">
       由 HSBC app／網上銀行 download CSV，上載一次。系統自動估 Nature，寫入 <code>Bank_Entries</code>（重複行會 skip）。
@@ -536,6 +570,43 @@
         ? ` → tab ${data.worksheet || 'Daily_Sales'} row ${data.sheet_row}`
         : '';
       msg.textContent = `${action} ${data.business_date} in Google Sheet${where}.`;
+    } catch (err) {
+      msg.textContent = err.message || 'Sync failed';
+    }
+  });
+
+  document.getElementById('sheetCheckBtn')?.addEventListener('click', async () => {
+    const msg = document.getElementById('sheetCheckMsg');
+    msg.textContent = 'Checking…';
+    try {
+      const body = new FormData();
+      body.set('pin', PIN);
+      const res = await fetch('/api/staff/sheet-check', { method: 'POST', body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Check failed');
+      window.location.reload();
+    } catch (err) {
+      msg.textContent = err.message || 'Check failed';
+    }
+  });
+
+  document.getElementById('sheetUseSystemBtn')?.addEventListener('click', async (ev) => {
+    const msg = document.getElementById('sheetCheckMsg');
+    const day = ev.currentTarget.dataset.day;
+    if (!confirm(`用系統數字覆蓋 Sheet 入面 ${day} 嗰行？`)) return;
+    msg.textContent = 'Updating sheet…';
+    try {
+      const body = new FormData();
+      body.set('pin', PIN);
+      body.set('day', day);
+      const res = await fetch('/api/staff/sync-daily-sales', { method: 'POST', body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Sync failed');
+      const check = new FormData();
+      check.set('pin', PIN);
+      check.set('day', day);
+      await fetch('/api/staff/sheet-check', { method: 'POST', body: check });
+      window.location.reload();
     } catch (err) {
       msg.textContent = err.message || 'Sync failed';
     }

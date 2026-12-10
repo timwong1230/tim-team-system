@@ -61,6 +61,14 @@ from .db import (
     utc_now,
 )
 from .seats import parent_table_code, parse_table_split
+from .sheet_check import (
+    day_to_check,
+    expected_daily_sales_row,
+    last_sheet_check,
+    run_sheet_check,
+    sheet_check_enabled,
+    sheet_check_loop,
+)
 from .ops_constants import (
     BILL_EDIT_PASSWORD,
     BOSS_CREDIT_METHOD,
@@ -79,13 +87,13 @@ from .pricing import (
 )
 from .receipt import generate_receipt_pdf
 from .reports import (
-    build_daily_sales_sheet_row,
     daily_sales_report,
     format_whatsapp_sales_report,
     item_purchase_report,
     monthly_boss_report,
     monthly_sales_report,
 )
+from .alerts import email_config_gap
 from .bank_evidence import save_and_register
 from .bank_import import parse_bank_csv
 from .sheets_sync import (
@@ -161,7 +169,10 @@ async def lifespan(_: FastAPI):
             )
         except Exception as exc:  # noqa: BLE001 — never block startup
             print(f"[polar] finance sheet boot repair skipped: {exc}", flush=True)
+    check_task = asyncio.create_task(sheet_check_loop()) if sheet_check_enabled() else None
     yield
+    if check_task:
+        check_task.cancel()
 
 
 app = FastAPI(
@@ -2696,6 +2707,9 @@ def staff_reports(request: Request, pin: str = "", day: str = "", month: str = "
             "month": f"{year}-{mon:02d}",
             "sheets_sync_ready": sheets_configured(),
             "sheets_sync_gap": sheets_config_gap(),
+            "sheet_check": last_sheet_check(),
+            "sheet_check_day": day_to_check().isoformat(),
+            "alert_email_gap": email_config_gap(),
         },
     )
 
@@ -2988,18 +3002,7 @@ def _sync_daily_sales_for_biz(biz: date) -> dict[str, Any]:
         raise SheetsNotConfigured(
             "Set POLAR_DAILY_SALES_SHEET_ID and POLAR_GSPREAD_KEY on the server."
         )
-    conn = connect()
-    daily = daily_sales_report(conn, biz)
-    monthly = monthly_sales_report(conn, biz.year, biz.month)
-    conn.close()
-    row = build_daily_sales_sheet_row(
-        business_date=biz,
-        by_payment_method=daily["by_payment_method"],
-        claims_total=float(daily["claims_total"]),
-        daily_sales=float(daily["gross_sales"]),
-        cash_tilt=float(daily["cash_tilt"]),
-        monthly_total=float(monthly["gross_sales"]),
-    )
+    row, _ = expected_daily_sales_row(biz)
     return upsert_daily_sales_row(row)
 
 
@@ -3120,6 +3123,20 @@ def staff_repair_finance_sheet(
         raise HTTPException(
             502, f"Finance sheet repair failed: {format_sheets_error(exc)}"
         ) from exc
+
+
+@app.post("/api/staff/sheet-check")
+async def staff_sheet_check(pin: str = Form(...), day: str = Form("")):
+    """Run the morning Daily_Sales check now. No email: the result shows on screen."""
+    if pin != STAFF_PIN:
+        raise HTTPException(401, "Unauthorized")
+    if not sheets_configured():
+        raise HTTPException(503, sheets_config_gap() or "Google Sheet sync is not set up")
+    try:
+        biz = date.fromisoformat(day) if day else day_to_check()
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid business date") from exc
+    return await asyncio.to_thread(run_sheet_check, biz, send_email=False)
 
 
 @app.post("/api/staff/sync-daily-sales")

@@ -32,5 +32,12 @@ services:
         value: 1OnLlOSGfiuu3jrM9ep6Z-gC7xELrGOPg
       - key: POLAR_GSPREAD_KEY
         sync: false
+      # Morning sheet-check alerts. Gmail: the address + an App Password.
+      - key: POLAR_ALERT_EMAIL_TO
+        sync: false
+      - key: POLAR_SMTP_USER
+        sync: false
+      - key: POLAR_SMTP_PASSWORD
+        sync: false
       - key: PORT
         value: "8080"
