@@ -88,6 +88,99 @@ def _render_offer_catalog(catalog: dict, *, empty_hint: str, accent: str = "#D4A
         st.caption(footnote)
 
 
+def _render_offer_pdf_import(quarter: str, kind: str) -> None:
+    from tt_core import offer_import as oi
+    from tt_core.coach_knowledge import extract_pdf_text
+    from tt_core.proposal_offers import PRODUCT_OFFER_TOKENS
+
+    kind_label = "客戶優惠" if kind == "customer" else "營業員獎賞"
+    state = st.session_state.get("_offer_import")
+    if state and (state["quarter"], state["kind"]) != (quarter, kind):
+        state = None
+    with st.expander(f"📄 Leader：由 PDF 匯入 {quarter} {kind_label}（自動解析）", expanded=bool(state)):
+        if not state:
+            st.caption(
+                "上載 Flash Report／優惠單張 PDF，系統會抽出每個產品嘅優惠，"
+                "你檢查同修改後先儲存。儲存後季度優惠表同計劃書會即刻用新內容。"
+            )
+            with st.form(f"offer_pdf_{quarter}_{kind}"):
+                pdf = st.file_uploader("優惠 PDF", type=["pdf"])
+                mode = st.radio(
+                    "匯入方式",
+                    ["merge", "replace"],
+                    format_func=lambda m: "合併：只更新 PDF 有提及嘅產品，其他保留"
+                    if m == "merge"
+                    else "取代：呢季只用 PDF 內容",
+                )
+                go = st.form_submit_button("🔍 解析 PDF", type="primary", use_container_width=True)
+            if go:
+                if not pdf:
+                    st.warning("請揀 PDF。")
+                    return
+                with st.spinner("讀取同解析中（用 AI 時約需 10–30 秒）…"):
+                    text, pages = extract_pdf_text(pdf.getvalue())
+                    if len(text) < 50:
+                        st.error("讀唔到 PDF 文字（可能係掃描圖片）。")
+                        return
+                    parsed = oi.parse(text, kind)
+                    existing, banner, footnote = oi.current_rows(quarter, kind)
+                    rows = oi.merge(existing, parsed["items"]) if mode == "merge" else parsed["items"]
+                st.session_state["_offer_import"] = {
+                    "quarter": quarter,
+                    "kind": kind,
+                    "rows": rows,
+                    "banner": parsed["banner"] or banner,
+                    "footnote": parsed["footnote"] or footnote,
+                    "method": parsed["method"],
+                    "parsed": len(parsed["items"]),
+                    "ai_error": parsed.get("ai_error", ""),
+                    "source": f"{pdf.name}（{pages} 頁）",
+                }
+                st.rerun()
+            return
+
+        how = "AI 解析" if state["method"] == "ai" else "關鍵字解析（未接 AI key，請仔細檢查）"
+        st.info(f"{state['source']} · {how} · 搵到 {state['parsed']} 項。請檢查下表，可直接改字、加行或刪行。")
+        if state.get("ai_error"):
+            st.caption(f"AI 解析失敗，已改用關鍵字解析：{state['ai_error']}")
+        banner = st.text_input("推廣期／總覽", value=state["banner"], key="oi_banner")
+        footnote = st.text_input("條款備註", value=state["footnote"], key="oi_footnote")
+        df = pd.DataFrame(state["rows"], columns=["section", "product", "offer", "note"])
+        edited = st.data_editor(
+            df,
+            num_rows="dynamic",
+            use_container_width=True,
+            hide_index=True,
+            key="oi_editor",
+            column_config={
+                "section": st.column_config.TextColumn("類別", width="small"),
+                "product": st.column_config.TextColumn("產品", required=True),
+                "offer": st.column_config.TextColumn("優惠重點", width="large"),
+                "note": st.column_config.TextColumn("備註"),
+            },
+        )
+        if kind == "customer":
+            tokens = [t for ts in PRODUCT_OFFER_TOKENS.values() for t in ts]
+            linked = [str(p) for p in edited["product"].fillna("") if any(t in str(p) for t in tokens)]
+            st.caption(f"計劃書會自動掛優惠嘅產品：{('、'.join(linked)) if linked else '（冇）'}")
+        c1, c2 = st.columns(2)
+        with c1:
+            if st.button(f"💾 確認儲存到 {quarter} {kind_label}", type="primary", use_container_width=True, key="oi_save"):
+                rows = edited.fillna("").to_dict("records")
+                with st.spinner("儲存中…"):
+                    res = oi.save(quarter, kind, rows, banner=banner, footnote=footnote)
+                st.session_state.pop("_offer_import", None)
+                st.toast(
+                    f"已儲存 {res['written']} 項" + ("" if res["synced"] else "（部分未同步，已排隊補寫）"),
+                    icon="✅",
+                )
+                st.rerun()
+        with c2:
+            if st.button("取消", use_container_width=True, key="oi_cancel"):
+                st.session_state.pop("_offer_import", None)
+                st.rerun()
+
+
 def page_quarterly_offers():
     st.markdown("## 季度優惠 & 獎賞")
     st.caption(
@@ -140,6 +233,7 @@ def page_quarterly_offers():
     )
 
     if is_leader:
+        _render_offer_pdf_import(choice, kind)
         with st.expander("Leader：新增 / 刪除優惠項目", expanded=False):
             st.caption("寫入 Google Sheet `quarterly_offers`。有 Sheet 資料時會覆蓋該季預設內容。")
             with st.form("quarterly_offer_form", clear_on_submit=True):

@@ -388,6 +388,7 @@ OFFER_COLUMNS = [
     "note",
     "sort",
     "updated_at",
+    "section",
 ]
 
 
@@ -461,30 +462,31 @@ def default_items(quarter: str, kind: str) -> list[dict]:
 
 
 def catalog_from_flat_items(items: list[dict], *, kind: str) -> dict:
-    """Build a single table section from Sheet title/detail/note rows."""
-    rows = []
+    """Build table sections from Sheet title/detail/note(/section) rows.
+
+    A row titled「推廣期／總覽」becomes the banner (detail) and footnote (note).
+    """
+    label = "客戶優惠" if kind == "customer" else "營業員獎賞"
+    banner, footnote = "", ""
+    groups: dict[str, list[list[str]]] = {}
     for item in sorted(items or [], key=lambda x: int(x.get("sort", 0) or 0)):
         title = str(item.get("title", "") or "").strip()
         if not title:
             continue
-        rows.append(
-            [
-                title,
-                str(item.get("detail", "") or "").strip(),
-                str(item.get("note", "") or "").strip(),
-            ]
-        )
-    if not rows:
+        detail = str(item.get("detail", "") or "").strip()
+        note = str(item.get("note", "") or "").strip()
+        if title == "推廣期／總覽":
+            banner, footnote = detail, note
+            continue
+        section = str(item.get("section", "") or "").strip() or f"自訂{label}"
+        groups.setdefault(section, []).append([title, detail, note])
+    if not groups:
         return {"banner": "", "footnote": "", "sections": []}
-    label = "客戶優惠" if kind == "customer" else "營業員獎賞"
     return {
-        "banner": "以下為 Leader 自訂項目（Google Sheet）",
-        "footnote": "",
+        "banner": banner or "以下為 Leader 自訂項目（Google Sheet）",
+        "footnote": footnote,
         "sections": [
-            {
-                "title": f"自訂{label}",
-                "columns": ["項目", "詳情", "備註"],
-                "rows": rows,
-            }
+            {"title": section, "columns": ["項目", "詳情", "備註"], "rows": rows}
+            for section, rows in groups.items()
         ],
     }

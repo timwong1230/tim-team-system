@@ -671,6 +671,7 @@ def _quarterly_sheet_items(quarter: str, kind: str) -> list[dict]:
                 "title": title,
                 "detail": str(r.get("detail", "") or "").strip(),
                 "note": str(r.get("note", "") or "").strip(),
+                "section": str(r.get("section", "") or "").strip(),
                 "sort": int(pd.to_numeric(r.get("sort", 0), errors="coerce") or 0),
             }
         )

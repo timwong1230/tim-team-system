@@ -265,6 +265,7 @@ SHEET_SCHEMAS = {
         "note",
         "sort",
         "updated_at",
+        "section",
     ],
     "iris_agent_map": ["iris_name", "iris_code", "username", "notes"],
     "iris_sync_log": [
