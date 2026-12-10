@@ -265,3 +265,63 @@ def test_apply_year_month_dropdowns_lists():
     assert month_call.args[0] == "B5"
     assert month_call.args[2] == [str(m) for m in range(1, 13)]
     assert month_call.kwargs.get("showCustomUi") is True
+
+
+def test_formula_runs_groups_vertical_formula_cells():
+    from app.sheets_sync import formula_runs
+
+    values = [
+        ["Label", "=A1", ""],
+        ["x", "=A2", "=B2"],
+        ["y", "12", "=B3"],
+        ["z", "=A4"],
+    ]
+    assert formula_runs(values) == [(0, 1, 1), (3, 3, 1), (1, 2, 2)]
+    assert formula_runs([]) == []
+
+
+def test_protect_formula_cells_replaces_old_locks_warning_only():
+    import gspread
+
+    from app.sheets_sync import LOCK_DESCRIPTION, protect_formula_cells
+
+    ss = MagicMock()
+    ss.fetch_sheet_metadata.return_value = {
+        "sheets": [
+            {
+                "properties": {"sheetId": 1, "title": "KPI"},
+                "protectedRanges": [
+                    {"protectedRangeId": 77, "description": f"{LOCK_DESCRIPTION}: formula"},
+                    {"protectedRangeId": 88, "description": "Tim's own lock"},
+                ],
+            }
+        ]
+    }
+    daily = MagicMock(id=10)
+    daily.get_values.return_value = [
+        ["Daily Sales"], [""], [""], ["business_date", "Cash"], ["2026-12-09", 500, "", "=SUM(B5)"],
+    ]
+    daily.row_values.side_effect = lambda r: ["business_date"] if r == 4 else []
+    kpi = MagicMock(id=1)
+    kpi.get_values.return_value = [["KPI"], ["Sales", "='P&L_Monthly'!B10"], ["Net", "='P&L_Monthly'!B40"]]
+    tabs = {"Daily_Sales": daily, "KPI": kpi}
+
+    def worksheet(title):
+        if title not in tabs:
+            raise gspread.WorksheetNotFound(title)
+        return tabs[title]
+
+    ss.worksheet.side_effect = worksheet
+    notes = protect_formula_cells(ss)
+
+    reqs = ss.batch_update.call_args[0][0]["requests"]
+    assert reqs[0] == {"deleteProtectedRange": {"protectedRangeId": 77}}
+    assert not any(r.get("deleteProtectedRange", {}).get("protectedRangeId") == 88 for r in reqs)
+    adds = [r["addProtectedRange"]["protectedRange"] for r in reqs if "addProtectedRange" in r]
+    assert all(p["warningOnly"] is True for p in adds)
+    ranges = [p["range"] for p in adds]
+    assert {"sheetId": 10, "startRowIndex": 4, "endRowIndex": 5, "startColumnIndex": 3, "endColumnIndex": 4} in ranges
+    assert {"sheetId": 10, "startRowIndex": 3, "startColumnIndex": 0, "endColumnIndex": 14} in ranges
+    assert {"sheetId": 1, "startRowIndex": 1, "endRowIndex": 3, "startColumnIndex": 1, "endColumnIndex": 2} in ranges
+    assert "replaced 1 old locks" in notes[0]
+    assert "KPI: 1 formula ranges" in notes[0]
