@@ -873,6 +873,11 @@ button.pill-action:active {
 .badge.new { background: rgba(255,180,84,0.2); color: var(--new); }
 .badge.preparing { background: rgba(120,160,255,0.18); color: #9db7ff; }
 .badge.ready { background: rgba(109,202,168,0.18); color: var(--ok); }
+.order-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.wait-time { font-size: 0.85rem; color: var(--muted, #a8a496); white-space: nowrap; }
+.wait-time.wait-warn { color: #ffb454; font-weight: 700; }
+.wait-time.wait-late { color: #ff7a7a; font-weight: 700; }
+.card.is-late { border-color: rgba(255,122,122,0.8); box-shadow: 0 0 0 1px rgba(255,122,122,0.25); }
 .row {
   display: flex;
   justify-content: space-between;
@@ -1367,3 +1372,56 @@ select.field {
   white-space: pre-wrap;
 }
 .booking-form-card .field { margin-bottom: 10px; }
+
+.sold-out-tools {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 4px 0 8px;
+  background: var(--bg);
+}
+.sold-out-tools .field { margin: 0 0 8px; }
+.sold-out-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.sold-out-filter input { accent-color: var(--danger); width: 18px; height: 18px; margin: 0; }
+.sold-out-cat h2 {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+.sold-out-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(16,24,42,0.9);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.sold-out-state {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ok);
+  background: rgba(109, 202, 168, 0.12);
+}
+.sold-out-row.is-sold-out { border-color: rgba(255, 107, 107, 0.6); }
+.sold-out-row.is-sold-out .sold-out-name { color: var(--muted); text-decoration: line-through; }
+.sold-out-row.is-sold-out .sold-out-state { color: #fff; background: var(--danger); }
+.chip-sold-out { color: #fff; background: var(--danger); }
+.item.is-sold-out .item-photo,
+.item.is-sold-out h3 { opacity: 0.45; }

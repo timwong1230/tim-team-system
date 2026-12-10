@@ -13,6 +13,7 @@
     <a class="primary" style="display:inline-block;width:auto;text-align:center" href="/staff/tables?pin={{ pin }}">Seats / Bill / Order</a>
     <a class="ghost" style="display:inline-block;width:auto;text-align:center" href="/staff/bookings?pin={{ pin }}">Booking Schedule</a>
     <a class="ghost" style="display:inline-block;width:auto;text-align:center" href="/staff/reports?pin={{ pin }}">Reports</a>
+    <a class="ghost" style="display:inline-block;width:auto;text-align:center" href="/staff/sold-out?pin={{ pin }}">Sold out</a>
     <a class="ghost" style="display:inline-block;width:auto;text-align:center" href="/staff/qrs?pin={{ pin }}">Seat QR codes</a>
     <a class="ghost" style="display:inline-block;width:auto;text-align:center" href="/boss">Boss stations</a>
     <a class="ghost" style="display:inline-block;width:auto;text-align:center" href="/t/DEMO" target="_blank" rel="noopener">Practice guest · Demo</a>
@@ -22,5 +23,5 @@
 {% endblock %}
 {% block scripts %}
 <script>window.POLAR_PIN = {{ pin|tojson }};</script>
-<script src="/static/js/staff.js"></script>
+<script src="/static/js/staff.js?v={{ asset_v }}"></script>
 {% endblock %}
