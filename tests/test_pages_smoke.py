@@ -27,6 +27,17 @@ MENUS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cache(tmp_path, monkeypatch):
+    from tt_core import cache_store
+
+    monkeypatch.setattr(cache_store, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(cache_store, "META_PATH", tmp_path / "_meta.json")
+    cache_store.invalidate_memory()
+    yield
+    cache_store.invalidate_memory()
+
+
 @pytest.mark.parametrize("menu", MENUS)
 def test_page_renders_without_exception(menu):
     at = AppTest.from_file(_APP, default_timeout=90)
@@ -38,4 +49,6 @@ def test_page_renders_without_exception(menu):
     at.session_state["_menu_choice"] = menu
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    assert not at.error, [str(e.value) for e in at.error]
+    # No Sheets credentials here, so background writes queue and show this banner.
+    errors = [str(e.value) for e in at.error if "未寫入雲端" not in str(e.value)]
+    assert not errors, errors
