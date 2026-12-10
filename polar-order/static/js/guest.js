@@ -630,7 +630,12 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const err = new Error(data.detail || `HTTP ${res.status}`);
+        if (res.status === 400 && typeof data.detail === "string") err.guestMessage = data.detail;
+        throw err;
+      }
       cart.clear();
       renderCartBar();
       drawer.classList.remove("open");
@@ -639,7 +644,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Refresh View Order quietly so the list is ready
       loadViewOrder({ silent: true });
     } catch (err) {
-      showToast("Failed to send order");
+      showToast(err.guestMessage || "Failed to send order");
       console.error(err);
       btn.textContent = prevLabel;
     } finally {

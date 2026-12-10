@@ -1372,3 +1372,56 @@ select.field {
   white-space: pre-wrap;
 }
 .booking-form-card .field { margin-bottom: 10px; }
+
+.sold-out-tools {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 4px 0 8px;
+  background: var(--bg);
+}
+.sold-out-tools .field { margin: 0 0 8px; }
+.sold-out-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.sold-out-filter input { accent-color: var(--danger); width: 18px; height: 18px; margin: 0; }
+.sold-out-cat h2 {
+  margin: 18px 0 8px;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+.sold-out-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(16,24,42,0.9);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.sold-out-state {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ok);
+  background: rgba(109, 202, 168, 0.12);
+}
+.sold-out-row.is-sold-out { border-color: rgba(255, 107, 107, 0.6); }
+.sold-out-row.is-sold-out .sold-out-name { color: var(--muted); text-decoration: line-through; }
+.sold-out-row.is-sold-out .sold-out-state { color: #fff; background: var(--danger); }
+.chip-sold-out { color: #fff; background: var(--danger); }
+.item.is-sold-out .item-photo,
+.item.is-sold-out h3 { opacity: 0.45; }
