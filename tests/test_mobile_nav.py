@@ -113,7 +113,9 @@ def test_login_and_logout_reset_nav_to_home():
     logout_block = src[
         src.index('key="sidebar_logout"') : src.index("if PHONE:", src.index('key="sidebar_logout"'))
     ]
-    assert "_reset_nav_to_home()" in logout_block
+    assert "_do_logout()" in logout_block
+    logout_fn = src[src.index("def _do_logout") : src.index("\ndef ", src.index("def _do_logout") + 1)]
+    assert "_reset_nav_to_home()" in logout_fn
     assert "def _render_sidebar_nav" in src
     reset_fn = src[src.index("def _reset_nav_to_home") : src.index("def _esc_html")]
     assert "mobile_top_nav" in reset_fn
