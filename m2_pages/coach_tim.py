@@ -4,6 +4,115 @@ Executed inside app.py's per-run namespace by tt_core.page_loader (not imported)
 so it shares app.py globals such as `st`, `user` and `is_leader`.
 """
 
+def _render_aitim_knowledge_admin(user: str) -> None:
+    from tt_core import coach_knowledge as kb
+
+    docs = kb.list_documents()
+    with st.expander(f"📚 Leader：AI Tim 知識庫（{len(docs)} 份資料）", expanded=False):
+        st.caption(
+            "上載產品小冊子、培訓筆記、異議處理 Script 等 PDF。"
+            "同事問 AI Tim 時，會自動搵最相關嘅段落嚟答，並講明出處。"
+        )
+        with st.form("kb_upload", clear_on_submit=True):
+            title = st.text_input("資料標題", placeholder="e.g. 危疾全應援 產品小冊子 2027")
+            pdf = st.file_uploader("PDF 檔案（上限 15MB，要有文字層）", type=["pdf"])
+            go = st.form_submit_button("⬆️ 加入知識庫", type="primary", use_container_width=True)
+        if go:
+            if not pdf:
+                st.warning("請揀一個 PDF。")
+            else:
+                with st.spinner("讀取 PDF 中…"):
+                    res = kb.add_document(title or pdf.name.rsplit(".", 1)[0], pdf.getvalue(), uploaded_by=user)
+                if res["ok"]:
+                    st.success(res["message"] + ("" if res.get("synced") else "（雲端未同步，已排隊補寫）"))
+                else:
+                    st.error(res["message"])
+        for d in docs:
+            c1, c2 = st.columns([5, 1])
+            with c1:
+                st.markdown(
+                    f"**{d['title']}**  \n"
+                    f"<span style='opacity:.7'>{d['pages']} 頁 · {d['chars']:,} 字 · "
+                    f"{d['uploaded_by']} {d['uploaded_at']}</span>",
+                    unsafe_allow_html=True,
+                )
+            with c2:
+                if st.button("刪除", key=f"kb_del_{d['doc_id']}", use_container_width=True):
+                    kb.delete_document(d["doc_id"])
+                    st.toast("已刪除", icon="🗑️")
+                    st.rerun()
+
+
+def _render_telegram_reminders(user: str, role: str) -> None:
+    from tt_core import telegram_reminders as tr
+
+    token = tr.bot_token()
+    chat = tr.chat_for(user)
+    with st.expander("📲 Telegram 每日提醒" + ("（已連接）" if chat else ""), expanded=False):
+        st.caption("每朝 8:30 話你知今日要跟邊個；星期日 6pm 如果本週活動唔夠 3 個會提你。")
+        if role == "Leader":
+            st.markdown("**Leader 設定**")
+            st.caption(
+                "建議用 @BotFather 開一個專用「提醒 bot」（/newbot），將佢俾嘅 token 貼喺度。"
+                "唔好用緊其他平台嘅 Coach Tim bot token。"
+            )
+            new_tok = st.text_input("提醒 bot token", type="password", key="tg_rem_token", placeholder="123456:ABC…")
+            t1, t2 = st.columns(2)
+            with t1:
+                if st.button("儲存 token", use_container_width=True, key="tg_rem_save"):
+                    if ":" in new_tok.strip():
+                        tr.save_bot_token(new_tok.strip())
+                        st.toast("已儲存", icon="✅")
+                        st.rerun()
+                    else:
+                        st.warning("Token 格式唔啱（應該似 123456:ABC…）")
+            with t2:
+                if st.button("測試 bot", use_container_width=True, key="tg_rem_test", disabled=not token):
+                    try:
+                        st.success(f"連線正常：@{tr.bot_username()}")
+                    except Exception as e:
+                        st.error(f"連唔到：{e}")
+            linked = tr.linked_chats()
+            st.caption(f"已連接同事：{', '.join(sorted(linked)) if linked else '暫時未有'}")
+            st.divider()
+        if not token:
+            st.info("Leader 未設定提醒 bot。")
+            return
+        if chat:
+            st.success("你嘅 Telegram 已連接。")
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("發測試提醒俾我", use_container_width=True, key="tg_rem_ping"):
+                    try:
+                        tr.send(chat, f"👋 {user}，呢個係 AI Tim 測試提醒。")
+                        st.toast("已發送", icon="✅")
+                    except Exception as e:
+                        st.error(f"發送失敗：{e}")
+            with c2:
+                if st.button("取消連接", use_container_width=True, key="tg_rem_unlink"):
+                    tr.unlink(user)
+                    st.rerun()
+            return
+        if not st.session_state.get("_tg_link_started"):
+            if st.button("🔗 連接我嘅 Telegram", use_container_width=True, key="tg_rem_start"):
+                st.session_state["_tg_link_started"] = True
+                st.rerun()
+            return
+        try:
+            url = tr.link_url(user)
+        except Exception as e:
+            st.error(f"讀唔到 bot 資料：{e}")
+            return
+        st.markdown(f"1. 撳 👉 [喺 Telegram 打開提醒 bot]({url})，再撳 **Start**")
+        st.markdown("2. 返嚟呢度撳下面掣")
+        if st.button("✅ 我已撳 Start，完成連接", type="primary", use_container_width=True, key="tg_rem_link"):
+            ok, msg = tr.complete_link(user)
+            (st.success if ok else st.warning)(msg)
+            if ok:
+                st.session_state.pop("_tg_link_started", None)
+                st.rerun()
+
+
 def page_coach_tim():
     """AI Tim chat — personal M+2 context (Telegram-style team bot)."""
     try:
@@ -193,6 +302,11 @@ def page_coach_tim():
     tg_link = ct.get_telegram_coach_url()
     if tg_link:
         st.markdown(f"[亦可喺 Telegram 開 AI Tim]({tg_link})")
+
+    if role == "Leader":
+        _render_aitim_knowledge_admin(user)
+    if not is_guest:
+        _render_telegram_reminders(user, role)
 
     # Phase 3: confirm-gated write card
     try:
