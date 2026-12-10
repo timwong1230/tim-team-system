@@ -463,6 +463,21 @@ def upsert_daily_sales_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def read_daily_sales_row(biz: str) -> dict[str, Any] | None:
+    """The Daily_Sales row for ``biz`` as {header: value}, or None if missing."""
+    worksheet = _open_named_worksheet(_daily_worksheet_title(), "business_date")
+    header_row = _header_row_index(worksheet, DAILY_SALES_HEADERS)
+    sheet_row = _find_biz_date_row(worksheet, header_row, biz)
+    if not sheet_row:
+        return None
+    values = worksheet.row_values(sheet_row, value_render_option="UNFORMATTED_VALUE")
+    values = list(values) + [""] * (len(DAILY_SALES_HEADERS) - len(values))
+    out: dict[str, Any] = {"sheet_row": sheet_row}
+    for i, key in enumerate(DAILY_SALES_HEADERS):
+        out[key] = values[i]
+    return out
+
+
 def _looks_like_bank_date(val: Any) -> bool:
     return bool(_biz_date_candidates(val))
 
