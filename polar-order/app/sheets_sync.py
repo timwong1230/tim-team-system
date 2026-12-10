@@ -1101,6 +1101,109 @@ def _apply_year_month_dropdowns(pl_worksheet, *, year: int, month: int) -> None:
     )
 
 
+LOCK_DESCRIPTION = "Polar auto-lock"
+LOCK_TABS: tuple[str, ...] = (
+    "Daily_Sales",
+    "Bank_Entries",
+    "P&L_Monthly",
+    "Balance_Sheet",
+    "KPI",
+)
+
+
+def formula_runs(values: list[list[Any]]) -> list[tuple[int, int, int]]:
+    """(first_row, last_row, col), 0-based inclusive, for each vertical run of
+    formula cells. One protected range per run keeps the count small."""
+    runs: list[tuple[int, int, int]] = []
+    width = max((len(r) for r in values), default=0)
+    for col in range(width):
+        start = None
+        for row in range(len(values) + 1):
+            cell = values[row][col] if row < len(values) and col < len(values[row]) else ""
+            is_formula = isinstance(cell, str) and cell.startswith("=")
+            if is_formula and start is None:
+                start = row
+            elif not is_formula and start is not None:
+                runs.append((start, row - 1, col))
+                start = None
+    return runs
+
+
+def _lock_request(sheet_id: int, grid: dict[str, int], note: str) -> dict[str, Any]:
+    return {
+        "addProtectedRange": {
+            "protectedRange": {
+                "range": {"sheetId": sheet_id, **grid},
+                "description": f"{LOCK_DESCRIPTION}: {note}",
+                "warningOnly": True,
+            }
+        }
+    }
+
+
+def protect_formula_cells(spreadsheet) -> list[str]:
+    """Warn before anyone overwrites a formula or the synced Daily_Sales numbers.
+
+    Warning-only so no editor is ever locked out; API writes are unaffected.
+    Re-running replaces the previous locks, so rows inserted since are covered.
+    """
+    import gspread
+
+    meta = spreadsheet.fetch_sheet_metadata(
+        {"fields": "sheets(properties(sheetId,title),protectedRanges(protectedRangeId,description))"}
+    )
+    requests: list[dict[str, Any]] = []
+    for sheet in meta.get("sheets", []):
+        for pr in sheet.get("protectedRanges", []) or []:
+            if str(pr.get("description", "")).startswith(LOCK_DESCRIPTION):
+                requests.append(
+                    {"deleteProtectedRange": {"protectedRangeId": pr["protectedRangeId"]}}
+                )
+    removed = len(requests)
+
+    notes: list[str] = []
+    for title in LOCK_TABS:
+        try:
+            ws = spreadsheet.worksheet(title)
+        except gspread.WorksheetNotFound:
+            continue
+        values = ws.get_values(value_render_option="FORMULA")
+        runs = formula_runs(values)
+        for first, last, col in runs:
+            requests.append(
+                _lock_request(
+                    ws.id,
+                    {
+                        "startRowIndex": first,
+                        "endRowIndex": last + 1,
+                        "startColumnIndex": col,
+                        "endColumnIndex": col + 1,
+                    },
+                    "formula",
+                )
+            )
+        extra = ""
+        if title == "Daily_Sales":
+            header_row = _header_row_index(ws, DAILY_SALES_HEADERS)
+            requests.append(
+                _lock_request(
+                    ws.id,
+                    {
+                        "startRowIndex": header_row - 1,
+                        "startColumnIndex": 0,
+                        "endColumnIndex": len(DAILY_SALES_HEADERS),
+                    },
+                    "written by the order system",
+                )
+            )
+            extra = " + synced A–N"
+        notes.append(f"{title}: {len(runs)} formula ranges{extra}")
+
+    if requests:
+        spreadsheet.batch_update({"requests": requests})
+    return [f"locked formulas (warning only; replaced {removed} old locks): " + "; ".join(notes)]
+
+
 def repair_finance_workbook(
     *,
     report_month: int | None = None,
@@ -1279,6 +1382,11 @@ def repair_finance_workbook(
         actions.append("updated Setup bridge note")
     except Exception:
         pass
+
+    try:
+        actions.extend(protect_formula_cells(spreadsheet))
+    except Exception as exc:  # noqa: BLE001 — locks are a safety net, not required
+        actions.append(f"formula locks skipped: {format_sheets_error(exc)}")
 
     return {
         "ok": True,
