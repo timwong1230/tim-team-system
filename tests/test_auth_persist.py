@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -171,7 +172,7 @@ def test_hard_logout_js_forces_tt_out_url():
 
 
 def test_app_wires_persist_and_idle():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "try_restore_session" in src
     assert "persist_browser_session" in src
     assert "clear_browser_session" in src

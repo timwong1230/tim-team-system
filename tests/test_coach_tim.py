@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import _app_src
+
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -305,7 +307,7 @@ def test_gemini_rewrites_retired_models_and_errors():
 
 
 def test_app_wired():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "🧠 AI Tim" in src
     assert "page_coach_tim" in src
     assert "coach_tim_pending" in src

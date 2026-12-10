@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import _app_src
+
 import sys
 from pathlib import Path
 
@@ -94,7 +96,7 @@ def test_factfind_kept():
 
 
 def test_menu_renamed():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     block = src.split("else:\n    menu_items = [")[1].split("]")[0]
     assert "📋 準客戶名單" in block
     assert "Extra 10 已開" in src

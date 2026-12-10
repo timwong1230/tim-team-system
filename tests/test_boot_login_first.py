@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -11,7 +12,7 @@ if str(_ROOT) not in sys.path:
 
 
 def test_app_defers_sheets_and_pwa_until_after_login():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     # Boot block before auth must not call these
     boot = src[src.index("st.set_page_config") : src.index("# ─── Auth")]
     # Ignore comments that mention the deferred calls

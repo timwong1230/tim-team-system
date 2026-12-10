@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -134,7 +135,7 @@ def test_build_protection_gap_pdf_card_layout():
 
 
 def test_app_wires_pdf_download_on_client_tools():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "預覽／下載 PDF" in src
     assert "新分頁開啟" in src
     assert "關閉預覽" in src

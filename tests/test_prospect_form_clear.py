@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+import _app_src  # noqa: E402
 
 
 def test_sales_add_uses_generation_prefix_and_keyed_expander():
     """Regression: leftover fields + expander collapsing while typing."""
-    src = Path("app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     tree = ast.parse(src)
 
     assert "_add_sales_prefix" in src

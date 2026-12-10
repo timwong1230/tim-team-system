@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from unittest.mock import patch
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -171,7 +172,7 @@ def test_whatsapp_opener_has_viewpoint_not_just_seen():
 
 
 def test_app_home_renders_daily_news():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     home = src[src.index("def page_home") : src.index("def page_coach_tim")]
     assert "render_daily_news" in home
     assert "limit=5" in home

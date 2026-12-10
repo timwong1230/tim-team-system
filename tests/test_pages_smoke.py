@@ -1,0 +1,40 @@
+"""Render every M+2 menu page headlessly and fail on any uncaught exception."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit.testing.v1")
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+_APP = str(Path(__file__).resolve().parents[1] / "app.py")
+
+MENUS = [
+    "🏠 我的主頁",
+    "🧠 AI Tim",
+    "📊 團隊 Dashboard",
+    "📋 準客戶名單",
+    "📝 打卡 Check-in",
+    "🏅 龍虎榜",
+    "🎁 季度優惠 & 獎賞",
+    "📁 常用表格",
+    "🧰 客戶工具",
+    "🎯 招募工具",
+    "👤 設定",
+]
+
+
+@pytest.mark.parametrize("menu", MENUS)
+def test_page_renders_without_exception(menu):
+    at = AppTest.from_file(_APP, default_timeout=90)
+    at.session_state["logged_in"] = True
+    at.session_state["user"] = "Tim"
+    at.session_state["role"] = "Leader"
+    at.session_state["avatar"] = ""
+    at.session_state["_warmed_at"] = 1.0
+    at.session_state["_menu_choice"] = menu
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert not at.error, [str(e.value) for e in at.error]

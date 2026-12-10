@@ -6,6 +6,7 @@ import inspect
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+import _app_src  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
@@ -44,7 +45,7 @@ def test_mobile_top_nav_only_forces_on_pending():
     assert "st.button" in src
 
 
-def test_nav_pending_roundtrip_simulation():
+def test_nav_pending_roundtrip_simulation(monkeypatch):
     """Programmatic jump syncs once; later user pick is not overwritten."""
     from tt_core import mobile as mob
 
@@ -75,7 +76,7 @@ def test_nav_pending_roundtrip_simulation():
         def button(label, **kwargs):
             return False
 
-    mob.st = FakeSt()
+    monkeypatch.setattr(mob, "st", FakeSt())
 
     mob.go_menu("📝 打卡 Check-in")
     assert ss["_menu_choice"] == "📝 打卡 Check-in"
@@ -97,7 +98,7 @@ def test_nav_pending_roundtrip_simulation():
 
 
 def test_force_home_once_sets_nav_pending():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "_force_home_once" in src
     assert "def _reset_nav_to_home" in src
     assert "_reset_nav_to_home()" in src
@@ -106,7 +107,7 @@ def test_force_home_once_sets_nav_pending():
 
 def test_login_and_logout_reset_nav_to_home():
     """Fresh login must clear sticky menu keys so user lands on 我的主頁."""
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     login_fn = src[src.index("def _do_login") : src.index("if MOBILE:", src.index("def _do_login"))]
     assert "_reset_nav_to_home()" in login_fn
     assert 'key="sidebar_logout"' in src
@@ -124,7 +125,7 @@ def test_login_and_logout_reset_nav_to_home():
 
 
 def test_app_uses_go_menu_on_home_buttons():
-    src = (_ROOT / "app.py").read_text(encoding="utf-8")
+    src = _app_src.app_source()
     assert "from tt_core.mobile import" in src
     assert "go_menu" in src
     assert 'go_menu("📝 打卡 Check-in")' in src
@@ -149,7 +150,7 @@ def test_phone_top_nav_blocks_text_selection():
     assert "st.button" in nav_src
 
 
-def test_phone_top_nav_closes_popover_after_pick():
+def test_phone_top_nav_closes_popover_after_pick(monkeypatch):
     """Selecting a page must remount the popover closed (new key nonce)."""
     from tt_core import mobile as mob
 
@@ -185,7 +186,7 @@ def test_phone_top_nav_closes_popover_after_pick():
                 return True
             return False
 
-    mob.st = FakeSt()
+    monkeypatch.setattr(mob, "st", FakeSt())
     items = ["🏠 我的主頁", "📋 準客戶名單", "📝 打卡 Check-in"]
 
     # First render: button click bumps nonce and reruns
