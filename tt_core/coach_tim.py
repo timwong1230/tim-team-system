@@ -742,6 +742,13 @@ def gather_live_context(
         elif t == TOOL_TEAM_OVERVIEW:
             hits["team"] = list(res.get("rows") or [])
 
+    try:
+        from tt_core.coach_knowledge import search as _kb_search
+
+        ctx["knowledge"] = _kb_search(user_text, k=3)
+    except Exception:
+        ctx["knowledge"] = []
+
     ctx["tool_hits"] = hits
     ctx["_tools_used"] = tools
     return ctx, tools
@@ -771,6 +778,12 @@ def system_prompt(ctx: dict[str, Any]) -> str:
 6. 如果問醫療融資／保障缺口／打卡／準客戶名單，引導去 M+2 對應功能。
 7. 寫入系統必須經用戶確認（Phase 3）。未確認前唔好話已經改咗資料。
 """
+    try:
+        from tt_core.coach_knowledge import format_for_prompt
+
+        base += format_for_prompt(ctx.get("knowledge") or [])
+    except Exception:
+        pass
     try:
         from tt_core.coach_writes import write_rules_for_prompt
 
@@ -884,6 +897,16 @@ def _priority_actions(ctx: dict[str, Any]) -> list[str]:
 
 def offline_reply(user_text: str, ctx: dict[str, Any]) -> str:
     """Useful coach without API key — intent-routed, not one canned template."""
+    reply = _offline_reply_core(user_text, ctx)
+    kb = ctx.get("knowledge") or []
+    if kb:
+        top = kb[0]
+        snippet = " ".join(top["text"][:280].split())
+        reply += f"\n\n📚 知識庫《{top['title']}》相關內容：\n> {snippet}…"
+    return reply
+
+
+def _offline_reply_core(user_text: str, ctx: dict[str, Any]) -> str:
     text = (user_text or "").strip()
     due = ctx.get("due") or []
     wk_need = int(ctx.get("wk_need") or 0)

@@ -225,6 +225,7 @@ MDRT_PROGRESS_MONTH_KEY = "MDRT_2027"
 TEAM_SC_SETTING_KEY = "team_sc"
 
 SHEET_SCHEMAS = {
+    "coach_knowledge": ["id", "doc_id", "title", "part", "text", "pages", "uploaded_by", "uploaded_at"],
     "users": ["username", "password", "role", "team", "recruit", "avatar", "last_read", "must_change"],
     "monthly_fyc": ["id", "username", "month", "amount", "source", "updated_at"],
     "activities": ["id", "username", "date", "type", "points", "note", "timestamp"],

@@ -40,6 +40,7 @@ CORE_SHEETS = [
     "system_settings",
     "common_forms",
     "prospects",
+    "coach_knowledge",
 ]
 
 
@@ -340,6 +341,7 @@ def run_query_gs(action: str, sheet_name: str, data_dict: dict | None = None, ro
             "system_settings",
             "common_forms",
             "prospects",
+            "coach_knowledge",
         }:
             if "id" not in data_dict or not data_dict["id"]:
                 data_dict["id"] = cache_store.next_id(sheet_name)
