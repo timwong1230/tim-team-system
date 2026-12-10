@@ -22,6 +22,27 @@
     return `$${Math.round(Number(n))}`;
   }
 
+  // Guests have waited up to 40 minutes. Flag orders early.
+  const WAIT_WARN_MIN = 15;
+  const WAIT_LATE_MIN = 25;
+
+  function waitMinutes(since) {
+    const t = Date.parse(since || "");
+    if (Number.isNaN(t)) return null;
+    return Math.max(0, Math.floor((Date.now() - t) / 60000));
+  }
+
+  function refreshWaits() {
+    box.querySelectorAll("[data-wait-since]").forEach((el) => {
+      const mins = waitMinutes(el.dataset.waitSince);
+      if (mins == null) return;
+      el.textContent = mins < 1 ? "Just now" : `Waiting ${mins} min`;
+      el.classList.toggle("wait-warn", mins >= WAIT_WARN_MIN && mins < WAIT_LATE_MIN);
+      el.classList.toggle("wait-late", mins >= WAIT_LATE_MIN);
+      el.closest("article")?.classList.toggle("is-late", mins >= WAIT_LATE_MIN);
+    });
+  }
+
   function render(orders) {
     if (!orders.length) {
       box.innerHTML = `<div class="card muted">No open orders.</div>`;
@@ -56,7 +77,14 @@
               <strong>${o.deliver_to_label ? `${o.table_label} → ${o.deliver_to_label}` : o.table_label}</strong>
               <div class="muted">#${o.id}${o.guest_name ? ` · ${o.guest_name}` : ""}${o.created_by ? ` · by ${o.created_by}` : ""}</div>
             </div>
-            <span class="badge ${o.status}">${o.status}</span>
+            <div class="order-status">
+              <span class="badge ${o.status}">${o.status}</span>
+              ${
+                o.status === "served"
+                  ? ""
+                  : `<span class="wait-time" data-wait-since="${o.created_at}"></span>`
+              }
+            </div>
           </div>
           ${gift}
           ${o.note ? `<p class="muted">${o.note}</p>` : ""}
@@ -84,6 +112,7 @@
         </article>`;
       })
       .join("");
+    refreshWaits();
   }
 
   async function load() {
@@ -137,4 +166,5 @@
   load();
   connectSSE();
   setInterval(load, 15000);
+  setInterval(refreshWaits, 20000);
 })();

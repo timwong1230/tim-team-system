@@ -22,5 +22,5 @@
 {% endblock %}
 {% block scripts %}
 <script>window.POLAR_PIN = {{ pin|tojson }};</script>
-<script src="/static/js/staff.js"></script>
+<script src="/static/js/staff.js?v={{ asset_v }}"></script>
 {% endblock %}
