@@ -5,13 +5,23 @@ so it shares app.py globals such as `st`, `user` and `is_leader`.
 """
 
 def page_checkin():
+    from tt_core import customers, customer_ui
+
+    user = st.session_state["user"]
     st.markdown("## 打卡中心")
-    st.caption("記錄今次會面，跟進日期到時會喺主頁提醒你。")
+    st.caption("只有計分活動會計入本週打卡。詳細筆記只喺你嘅客戶檔案顯示。")
     tab_new, tab_hist = st.tabs(["立即打卡", "團隊動態"], key="ci_tabs", on_change="rerun")
 
     with tab_new:
+        prefill = st.session_state.pop("_ci_case", None)
         prefill_track = st.session_state.pop("ci_prefill_track", None)
         prefill_person = st.session_state.pop("ci_prefill_person", None)
+        if prefill:
+            try:
+                prefill_track = customers.find_case(user, *prefill).track
+            except ValueError:
+                st.error("個案已變更，請返回客戶中心重新選擇。")
+                return
         track_options = [TRACK_SALES, TRACK_RECRUIT]
         if prefill_track in track_options:
             st.session_state["ci_track"] = prefill_track
@@ -26,52 +36,73 @@ def page_checkin():
         types = SALES_ACTIVITY_TYPES if track == TRACK_SALES else RECRUIT_ACTIVITY_TYPES
         stages = SALES_STAGES if track == TRACK_SALES else RECRUIT_STAGES
         person_label = "客戶名稱" if track == TRACK_SALES else "準增員／新人名稱"
-        default_ff = get_note_template("")
+        generation = st.session_state.get("ci_generation", 0)
+        selected = customer_ui.select_case(user, track, f"ci_pick_{track}_{generation}", prefill=prefill)
+        selection = (track, selected.case_id if selected is not None else "")
+        if st.session_state.get("_ci_selection") != selection:
+            st.session_state["_ci_selection"] = selection
+            st.session_state["ci_person"] = selected["name"] if selected is not None else ""
+            st.session_state.pop("_ci_operation", None)
+            for field in ("next", "notes", "date", "follow", f"stage_{track}", f"type_{track}"):
+                st.session_state.pop(f"ci_{field}_{generation}", None)
         if prefill_person is not None:
             st.session_state["ci_person"] = str(prefill_person)
         if "ci_person" not in st.session_state:
             st.session_state["ci_person"] = ""
 
-        # Changing the generation only on success keeps input after a validation error.
-        generation = st.session_state.get("ci_generation", 0)
+        others = ["已發送資料", "未能聯絡", "已約下次見面", "改期", "暫停跟進", "完成提醒"]
+        outcome = st.selectbox("跟進結果", [*types, *others], key=f"ci_type_{track}_{generation}",
+                               format_func=lambda t: t if t in types else f"{t}（不計分）")
+        status = {"暫停跟進": "paused", "完成提醒": "done", types[-1]: "won"}.get(outcome, "open")
+        active = status == "open"
+        if not active:
+            st.caption("確認後會結束今次提醒。日後可以喺客戶中心再開跟進。")
+        # New widget generation only on successful/queued submission.
         with st.form(f"checkin_pipeline_{generation}"):
-            st.markdown("#### 會面資料")
             left, right = st.columns(2)
-            person = left.text_input(person_label, placeholder="例如：陳生／陳太", key="ci_person")
-            d = right.date_input("活動日期", value=datetime.date.today(), key=f"ci_date_{generation}")
-            left, right = st.columns(2)
-            t = left.selectbox("活動種類", types, key=f"ci_type_{track}_{generation}")
-            stage = right.selectbox("現時階段", stages, key=f"ci_stage_{track}_{generation}")
-            st.markdown("#### 下次跟進")
-            left, right = st.columns([2, 1])
-            next_action = left.text_input(
-                "下一步（必填）", placeholder="例如：WhatsApp 約簽單／帶去見經理",
-                key=f"ci_next_{generation}",
+            if selected is not None:
+                person = selected["name"]
+                left.caption(f"{person} · #{selected.case_id[:6]}")
+            else:
+                person = left.text_input(person_label, placeholder="例如：陳生／陳太", key="ci_person")
+            initial = selected.stage if selected is not None else ""
+            stage = right.selectbox("現時階段", stages, index=stages.index(initial) if initial in stages else 0,
+                                    key=f"ci_stage_{track}_{generation}")
+            next_action, next_date = "", None
+            if active:
+                left, right = st.columns([2, 1])
+                next_action = left.text_input(
+                    "下一步（必填）", placeholder="例如：WhatsApp 約簽單／帶去見經理",
+                    key=f"ci_next_{generation}",
+                )
+                next_date = right.date_input(
+                    "跟進日期（必填）", value=datetime.date.today() + datetime.timedelta(days=3),
+                    key=f"ci_follow_{generation}",
+                )
+            with st.expander("詳細打卡 · 更改今日日期或填寫 Fact Find"):
+                d = st.date_input("活動日期", value=datetime.date.today(), key=f"ci_date_{generation}")
+                factfind = st.text_area("Fact find background（15 條）", value=get_note_template(""),
+                                        height=228, key=f"ci_notes_{generation}")
+            submitted = st.form_submit_button(
+                "確認打卡" if outcome in types else "確認記錄（不計分）", type="primary", width="stretch"
             )
-            next_date = right.date_input(
-                "跟進日期（必填）", value=datetime.date.today() + datetime.timedelta(days=3),
-                key=f"ci_follow_{generation}",
-            )
-            factfind = st.text_area(
-                "Fact find background（15 條）",
-                value=default_ff,
-                height=228,
-                key=f"ci_notes_{generation}",
-            )
-            submitted = st.form_submit_button("提交打卡", type="primary", use_container_width=True)
             if submitted:
                 if not str(person or "").strip():
                     st.error(f"請填寫{person_label}")
-                elif not str(next_action or "").strip():
+                elif active and not str(next_action or "").strip():
                     st.error("請填寫下一步跟進行動")
-                elif not next_date:
+                elif active and not next_date:
                     st.error("請選擇跟進日期")
                 else:
                     try:
-                        add_pipeline_checkin(
-                            st.session_state["user"],
+                        op = st.session_state.setdefault("_ci_operation", dict(
+                            operation_id=customers.new_id(), recorded_at=str(datetime.datetime.now())
+                        ))
+                        result = add_pipeline_checkin(
+                            user, **op, **customer_ui.links(selected),
                             act_date=d,
-                            act_type=t,
+                            act_type=outcome if outcome in types else "",
+                            outcome=outcome, status=status,
                             track=track,
                             person=person,
                             stage=stage,
@@ -79,9 +110,11 @@ def page_checkin():
                             next_date=next_date,
                             factfind=factfind,
                         )
+                        if not customer_ui.accepted(result, "已記錄跟進結果"):
+                            return
                         st.session_state["ci_generation"] = generation + 1
                         st.session_state["ci_prefill_person"] = ""
-                        st.toast("已記錄打卡及下一步跟進", icon="✅")
+                        st.session_state.pop("_ci_operation", None)
                         st.rerun()
                     except Exception as e:
                         st.error(f"提交失敗：{e}")
@@ -122,7 +155,7 @@ def page_checkin():
                     </div>
                     <div class="act-badge {badge_class}">{_esc_html(row['type'])}</div>
                   </div>
-                  <div class="act-content">{_esc_html(row['note']).replace(chr(10), '<br>')}</div>
+                  <div class="act-content">{_esc_html(str(row['points']))} 分</div>
                 </div>
                 """,
                 unsafe_allow_html=True,

@@ -154,19 +154,11 @@ def _render_stuck_case_rows(stuck: pd.DataFrame, *, key_prefix: str) -> None:
             f"Next：{action} · 日期 `{nd_str}`"
         )
         rid = row.get("id")
-        b1, b2 = st.columns(2)
-        with b1:
-            if st.button("✓ 已跟進", key=f"{key_prefix}_done_{rid}", use_container_width=True):
-                mark_followup_done(rid)
-                st.toast(f"已完成：{person}", icon="✅")
-                st.rerun()
-        with b2:
-            if st.button("去打卡更新", key=f"{key_prefix}_go_{rid}", use_container_width=True):
-                go_menu(
-                    "📝 打卡 Check-in",
-                    ci_prefill_person=person,
-                    ci_prefill_track=track,
-                )
+        if st.button("記錄跟進結果", key=f"{key_prefix}_go_{rid}", use_container_width=True):
+            from tt_core.customer_ui import start_checkin
+            from tt_core.customers import identity
+
+            start_checkin(*identity(row))
         st.divider()
 
 

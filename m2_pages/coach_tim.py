@@ -318,7 +318,7 @@ def page_coach_tim():
     if write_pending and (write_pending.get("username") != user or write_pending.get("role") != role):
         st.session_state.pop("coach_tim_write_pending", None)
         write_pending = None
-    if cw and write_pending:
+    if cw and write_pending and not is_guest:
         with st.expander(
             "待確認寫入（Phase 3）",
             expanded=True,
@@ -327,6 +327,8 @@ def page_coach_tim():
             wtype = write_pending.get("type")
             payload = dict(write_pending.get("payload") or {})
             if wtype == cw.ACTION_CHECKIN:
+                from tt_core.customer_ui import select_case, links
+
                 st.caption(
                     "打卡必須齊：名字、見面日期、Next action、跟進日期、階段、Fact find 15 條。"
                 )
@@ -343,9 +345,13 @@ def page_coach_tim():
                     SALES_ACTIVITY_TYPES if track == TRACK_SALES else RECRUIT_ACTIVITY_TYPES
                 )
                 payload["track"] = track
-                payload["person"] = st.text_input(
-                    "名字", value=str(payload.get("person") or ""), key="aitim_w_person"
-                )
+                selected = select_case(user, track, f"aitim_case_{track}")
+                if selected is not None:
+                    payload["person"] = selected["name"]
+                else:
+                    payload["person"] = st.text_input(
+                        "名字", value=str(payload.get("person") or ""), key="aitim_w_person"
+                    )
                 try:
                     ad = datetime.date.fromisoformat(
                         str(payload.get("act_date") or "")[:10]
@@ -391,12 +397,18 @@ def page_coach_tim():
                     height=360,
                     key="aitim_w_ff",
                 )
+                prior = write_pending
                 write_pending = cw.build_pending(
                     cw.ACTION_CHECKIN,
                     payload,
                     username=user,
                     role=role,
                 )
+                write_pending["selected_case"] = links(selected)
+                if prior.get("selected_case") == links(selected):
+                    for k in ("operation_id", "recorded_at"):
+                        if k in prior:
+                            write_pending[k] = prior[k]
                 st.session_state["coach_tim_write_pending"] = write_pending
                 if write_pending.get("missing"):
                     st.warning("仲欠：" + "、".join(write_pending["missing"]))
@@ -489,7 +501,7 @@ def page_coach_tim():
             ]
             st.rerun()
     with c_draft:
-        if cw and st.button("開打卡待確認稿", use_container_width=True, key="ct_draft_checkin"):
+        if cw and not is_guest and st.button("開打卡待確認稿", use_container_width=True, key="ct_draft_checkin"):
             st.session_state["coach_tim_write_pending"] = cw.build_pending(
                 cw.ACTION_CHECKIN,
                 {

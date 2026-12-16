@@ -6,6 +6,8 @@ so it shares app.py globals such as `st`, `user` and `is_leader`.
 
 def page_prospect_list():
     """準客戶名單 — 熱賣產品 + 其他手動；YTD≥$88k 自動 Extra 10%。"""
+    from tt_core import customers, customer_ui
+
     try:
         from tt_core import prospects as pr
         from tt_core.commission import (
@@ -21,10 +23,10 @@ def page_prospect_list():
         return
 
     user = st.session_state["user"]
-    leader = st.session_state.get("role") == "Leader"
-
     st.markdown("## 準客戶名單")
-    filters = st.columns([1, 1, 2] if leader else [1, 3])
+    if st.session_state.get("role") == "Leader":
+        st.caption("此處只顯示你本人嘅名單。全隊個案請到「客戶中心 → 銷售進度」查看。")
+    filters = st.columns([1, 3])
 
     year_opts = pr.year_options()
     cy = pr.current_year()
@@ -35,29 +37,19 @@ def page_prospect_list():
         key="pl_year",
     )
 
-    view_user = user
-    if leader:
-        users_df = get_team_users()
-        names = sorted(users_df["username"].astype(str).tolist()) if not users_df.empty else [user]
-        pick = filters[1].selectbox(
-            "睇邊位同事？",
-            options=["（我自己）"] + [n for n in names if n != user],
-            key="pl_owner",
-        )
-        view_user = user if pick == "（我自己）" else pick
-        if view_user != user:
-            st.info(f"而家睇緊 **{view_user}** 嘅準客戶名單")
-
     query = filters[-1].text_input(
         "搜尋姓名", placeholder="輸入姓名，跨季度搜尋", icon=":material/search:",
-        key=f"pl_search_{view_user}_{year}",
+        key=f"pl_search_{user}_{year}",
     ).strip()
 
-    qsb = pr.qsb_status(view_user)
+    qsb = pr.qsb_status(user)
     ytd_fyc = float(qsb["ytd_fyc"])
-    all_rows = pr.get_prospects(username=view_user, year=int(year))
+    all_rows = pr.get_prospects(username=user, year=int(year))
     tab_sales, tab_recruit = st.tabs(["簽單名單", "招募名單"])
-    can_edit = view_user == user
+
+    def _profile(row):
+        if st.button("開啟客戶檔案", icon=":material/contact_page:", key=f"pl_profile_{row['id']}"):
+            customer_ui.open_profile(user, *customers.identity(row, "prospects"))
 
     def _matches(rows):
         if not query:
@@ -209,7 +201,7 @@ def page_prospect_list():
                 elif not premiums and not others:
                     st.error("請至少填一個熱賣產品保費，或一項「其他」產品")
                 else:
-                    pr.add_sales_prospect(
+                    if not customer_ui.save(lambda: pr.add_sales_prospect(
                         user,
                         year=int(year),
                         quarter=int(aq),
@@ -218,12 +210,8 @@ def page_prospect_list():
                         others=others,
                         ytd_fyc=ytd_fyc,
                         factfind=aff,
-                    )
-                    st.toast(
-                        f"已加入 {name_val} · FYC "
-                        f"${calc_fyc(premiums, others=others, ytd_fyc=ytd_fyc):,.2f}",
-                        icon="✅",
-                    )
+                    ), f"已加入 {name_val} · FYC ${live_fyc:,.2f}"):
+                        return
                     _request_clear_add_sales_form()
                     st.rerun()
             except Exception as e:
@@ -250,17 +238,16 @@ def page_prospect_list():
                 mark = " ← Extra 10" if p.get("qsb") else ""
                 st.text(f"{p['group']} · {p['label']}: {p['rate']*100:g}%{mark}")
 
-        if can_edit:
-            # Keyed expander keeps open/closed across widget reruns (typing no longer collapses it).
-            as_prefix = _add_sales_prefix()
-            add_panel = st.expander(
-                "＋ 新增準客戶（簽單）",
-                key="pl_as_expander",
-                on_change="rerun",
-            )
-            if add_panel.open or f"{as_prefix}_name" in st.session_state:
-                with add_panel:
-                    _render_add_sales(as_prefix)
+        # Keyed expander keeps open/closed across widget reruns (typing no longer collapses it).
+        as_prefix = _add_sales_prefix()
+        add_panel = st.expander(
+            "＋ 新增準客戶（簽單）",
+            key="pl_as_expander",
+            on_change="rerun",
+        )
+        if add_panel.open or f"{as_prefix}_name" in st.session_state:
+            with add_panel:
+                _render_add_sales(as_prefix)
 
         sales = _matches(sales)
         for q in pr.QUARTERS:
@@ -270,7 +257,7 @@ def page_prospect_list():
             quarter = st.expander(
                 f"Q{q} · {n} 位 · FYC ${q_total:,.0f}",
                 expanded=bool(query) or q == ((datetime.date.today().month - 1) // 3 + 1),
-                key=f"sales_quarter_{year}_{view_user}_{q}_{bool(query)}", on_change="rerun",
+                key=f"sales_quarter_{year}_{user}_{q}_{bool(query)}", on_change="rerun",
             )
             if not quarter.open:
                 continue
@@ -298,81 +285,59 @@ def page_prospect_list():
                     if not editor.open:
                         continue
                     with editor:
-                        if can_edit:
-                            _render_hot_products(f"pl_ed_{rid}", premiums)
-                            _render_other_inputs(f"pl_ed_{rid}", others)
-                            preview_h = _read_hot(f"pl_ed_{rid}")
-                            preview_o = _read_others(f"pl_ed_{rid}")
-                            st.caption(
-                                f"預計 FYC：${calc_fyc(preview_h, others=preview_o, ytd_fyc=ytd_fyc):,.2f}"
-                            )
-                        else:
-                            for br in fyc_breakdown(premiums, others=others, ytd_fyc=ytd_fyc):
-                                tag = " ·Extra 10" if br["qsb"] else ""
-                                st.text(
-                                    f"{br['label']}: ${br['premium']:,.0f} × {br['eff_rate']*100:g}% "
-                                    f"= ${br['fyc']:,.2f}{tag}"
-                                )
-                            if not premiums and not others:
-                                st.caption(prod_txt)
+                        _profile(row)
+                        _render_hot_products(f"pl_ed_{rid}", premiums)
+                        _render_other_inputs(f"pl_ed_{rid}", others)
+                        preview_h = _read_hot(f"pl_ed_{rid}")
+                        preview_o = _read_others(f"pl_ed_{rid}")
+                        st.caption(
+                            f"預計 FYC：${calc_fyc(preview_h, others=preview_o, ytd_fyc=ytd_fyc):,.2f}"
+                        )
                         ff_val = st.text_area(
                             "Fact find（15 條）",
                             value=str(row.get("factfind") or pr.factfind_template()),
                             height=200,
                             key=f"pl_ff_s_{rid}",
-                            disabled=not can_edit,
                         )
-                        if can_edit:
-                            c1, c2, c3 = st.columns(3)
-                            with c1:
-                                if st.button("儲存", key=f"pl_save_s_{rid}", use_container_width=True):
-                                    try:
-                                        ok = pr.update_prospect(
-                                            rid,
-                                            {
-                                                "factfind": ff_val,
-                                                "premiums": _read_hot(f"pl_ed_{rid}"),
-                                                "others": _read_others(f"pl_ed_{rid}"),
-                                                "ytd_fyc": ytd_fyc,
-                                            },
-                                        )
-                                        if ok:
-                                            st.toast("已儲存", icon="✅")
-                                            st.rerun()
-                                        else:
-                                            st.error("儲存失敗——未寫入雲端，請再試或撳「重新整理數據」。")
-                                    except Exception as e:
-                                        st.error(str(e))
-                            with c2:
-                                if st.button(
-                                    "按而家 Extra 10 重計",
-                                    key=f"pl_recalc_s_{rid}",
-                                    use_container_width=True,
-                                ):
-                                    try:
-                                        ok = pr.update_prospect(
-                                            rid,
-                                            {
-                                                "premiums": premiums,
-                                                "others": others,
-                                                "ytd_fyc": ytd_fyc,
-                                                "factfind": ff_val,
-                                            },
-                                        )
-                                        if ok:
-                                            st.toast("已按而家 Extra 10 重計 FYC", icon="✅")
-                                            st.rerun()
-                                        else:
-                                            st.error("重計失敗——未寫入雲端，請再試。")
-                                    except Exception as e:
-                                        st.error(str(e))
-                            with c3:
-                                if st.button("刪除", key=f"pl_del_s_{rid}", use_container_width=True):
-                                    if pr.delete_prospect(rid):
-                                        st.toast("已刪除", icon="🗑️")
+                        c1, c2, c3 = st.columns(3)
+                        with c1:
+                            if st.button("儲存", key=f"pl_save_s_{rid}", use_container_width=True):
+                                try:
+                                    if customer_ui.save(lambda: pr.update_prospect(
+                                        rid,
+                                        {
+                                            "factfind": ff_val,
+                                            "premiums": _read_hot(f"pl_ed_{rid}"),
+                                            "others": _read_others(f"pl_ed_{rid}"),
+                                            "ytd_fyc": ytd_fyc,
+                                        },
+                                    ), "已儲存"):
                                         st.rerun()
-                                    else:
-                                        st.error("刪除失敗——未寫入雲端，請再試或撳「重新整理數據」。")
+                                except Exception as e:
+                                    st.error(str(e))
+                        with c2:
+                            if st.button(
+                                "按而家 Extra 10 重計",
+                                key=f"pl_recalc_s_{rid}",
+                                use_container_width=True,
+                            ):
+                                try:
+                                    if customer_ui.save(lambda: pr.update_prospect(
+                                        rid,
+                                        {
+                                            "premiums": premiums,
+                                            "others": others,
+                                            "ytd_fyc": ytd_fyc,
+                                            "factfind": ff_val,
+                                        },
+                                    ), "已按而家 Extra 10 重計 FYC"):
+                                        st.rerun()
+                                except Exception as e:
+                                    st.error(str(e))
+                        with c3:
+                            if st.button("刪除", key=f"pl_del_s_{rid}", use_container_width=True):
+                                if customer_ui.save(lambda: pr.delete_prospect(rid), "已刪除"):
+                                    st.rerun()
 
     with tab_recruit:
         recruit = (
@@ -385,36 +350,35 @@ def page_prospect_list():
             + f" · 全年 **{sum(counts.values())}** 人"
         )
 
-        if can_edit:
-            with st.expander(
-                "＋ 新增準客戶（招募）",
-                key="pl_ar_expander",
-            ):
-                st.caption("新增成功後表格會維持打開，方便連續輸入。")
-                with st.form("pl_add_recruit", clear_on_submit=True):
-                    aq = st.selectbox("季度", [1, 2, 3, 4], format_func=lambda q: f"Q{q}", key="pl_ar_q")
-                    an = st.text_input("姓名", key="pl_ar_name")
-                    ac = st.selectbox("類別", pr.RECRUIT_CATEGORIES, key="pl_ar_cat")
-                    aff = st.text_area(
-                        "Fact find（15 條）",
-                        value=pr.factfind_template(),
-                        height=220,
-                        key="pl_ar_ff",
-                    )
-                    if st.form_submit_button("新增", type="primary", use_container_width=True):
-                        try:
-                            pr.add_recruit_prospect(
-                                user,
-                                year=int(year),
-                                quarter=int(aq),
-                                name=an,
-                                category=ac,
-                                factfind=aff,
-                            )
-                            st.toast(f"已加入 {an}", icon="✅")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(str(e))
+        with st.expander(
+            "＋ 新增準客戶（招募）",
+            key="pl_ar_expander",
+        ):
+            st.caption("新增成功後表格會維持打開，方便連續輸入。")
+            with st.form("pl_add_recruit", clear_on_submit=True):
+                aq = st.selectbox("季度", [1, 2, 3, 4], format_func=lambda q: f"Q{q}", key="pl_ar_q")
+                an = st.text_input("姓名", key="pl_ar_name")
+                ac = st.selectbox("類別", pr.RECRUIT_CATEGORIES, key="pl_ar_cat")
+                aff = st.text_area(
+                    "Fact find（15 條）",
+                    value=pr.factfind_template(),
+                    height=220,
+                    key="pl_ar_ff",
+                )
+                if st.form_submit_button("新增", type="primary", use_container_width=True):
+                    try:
+                        if not customer_ui.save(lambda: pr.add_recruit_prospect(
+                            user,
+                            year=int(year),
+                            quarter=int(aq),
+                            name=an,
+                            category=ac,
+                            factfind=aff,
+                        ), f"已加入 {an}"):
+                            return
+                        st.rerun()
+                    except Exception as e:
+                        st.error(str(e))
 
         recruit = _matches(recruit)
         for q in pr.QUARTERS:
@@ -434,46 +398,38 @@ def page_prospect_list():
                     if not editor.open:
                         continue
                     with editor:
+                        _profile(row)
                         ff_val = st.text_area(
                             "Fact find",
                             value=str(row.get("factfind") or pr.factfind_template()),
                             height=200,
                             key=f"pl_ff_r_{rid}",
                             label_visibility="collapsed",
-                            disabled=not can_edit,
                         )
-                        if can_edit:
-                            c_edit = st.columns([1, 1, 1])
-                            with c_edit[0]:
-                                new_cat = st.selectbox(
-                                    "類別",
-                                    pr.RECRUIT_CATEGORIES,
-                                    index=max(
-                                        0,
-                                        pr.RECRUIT_CATEGORIES.index(cat)
-                                        if cat in pr.RECRUIT_CATEGORIES
-                                        else 0,
-                                    ),
-                                    key=f"pl_cat_r_{rid}",
-                                )
-                            with c_edit[1]:
-                                if st.button("儲存", key=f"pl_save_r_{rid}", use_container_width=True):
-                                    try:
-                                        ok = pr.update_prospect(
-                                            rid,
-                                            {"factfind": ff_val, "recruit_category": new_cat},
-                                        )
-                                        if ok:
-                                            st.toast("已儲存", icon="✅")
-                                            st.rerun()
-                                        else:
-                                            st.error("儲存失敗——未寫入雲端，請再試或撳「重新整理數據」。")
-                                    except Exception as e:
-                                        st.error(str(e))
-                            with c_edit[2]:
-                                if st.button("刪除", key=f"pl_del_r_{rid}", use_container_width=True):
-                                    if pr.delete_prospect(rid):
-                                        st.toast("已刪除", icon="🗑️")
+                        c_edit = st.columns([1, 1, 1])
+                        with c_edit[0]:
+                            new_cat = st.selectbox(
+                                "類別",
+                                pr.RECRUIT_CATEGORIES,
+                                index=max(
+                                    0,
+                                    pr.RECRUIT_CATEGORIES.index(cat)
+                                    if cat in pr.RECRUIT_CATEGORIES
+                                    else 0,
+                                ),
+                                key=f"pl_cat_r_{rid}",
+                            )
+                        with c_edit[1]:
+                            if st.button("儲存", key=f"pl_save_r_{rid}", use_container_width=True):
+                                try:
+                                    if customer_ui.save(lambda: pr.update_prospect(
+                                        rid,
+                                        {"factfind": ff_val, "recruit_category": new_cat},
+                                    ), "已儲存"):
                                         st.rerun()
-                                    else:
-                                        st.error("刪除失敗——未寫入雲端，請再試或撳「重新整理數據」。")
+                                except Exception as e:
+                                    st.error(str(e))
+                        with c_edit[2]:
+                            if st.button("刪除", key=f"pl_del_r_{rid}", use_container_width=True):
+                                if customer_ui.save(lambda: pr.delete_prospect(rid), "已刪除"):
+                                    st.rerun()
