@@ -18,6 +18,7 @@ const menu = [
 export type Page = typeof menu[number][0] | "detail" | "new";
 export type Navigate = (page: Page, id?: string) => void;
 const oldApp = "https://tim-team-system.streamlit.app/";
+const staging = process.env.NEXT_PUBLIC_M2_STAGING === "1";
 
 function Logo() {
   return <div className="logo">M<span>+</span>2<small>TIM TEAM</small></div>;
@@ -44,13 +45,15 @@ function Login({ change, done }: { change: boolean; done: (user: User) => void }
       <form className="loginForm" onSubmit={submit}>
         <div className="eyebrow">TIM TEAM &nbsp; / &nbsp; WORKSPACE</div>
         <h1>{change ? "設定新密碼" : "歡迎返嚟"}</h1>
-        <p>{change ? "首次登入需更改密碼，最少 6 個字。" : "用你嘅團隊帳戶登入工作台。"}</p>
+        <p>{change ? "首次登入需更改密碼，最少 6 個字。" : staging
+          ? "測試版 · 只用示範帳戶及測試密碼，請勿輸入真實客戶資料。"
+          : "用你嘅團隊帳戶登入工作台。"}</p>
         {!change && <label>登入名<input name="username" autoComplete="username" required autoCapitalize="none" /></label>}
         <label>{change ? "新密碼" : "密碼"}<input type="password" name="password" autoComplete={change ? "new-password" : "current-password"} required /></label>
         {change && <label>確認密碼<input type="password" name="confirm" autoComplete="new-password" required /></label>}
         {error && <span role="alert">{error}</span>}
         <button className="btn" disabled={busy}>{busy ? "處理中…" : change ? "儲存並進入" : "登入工作台"}<ArrowRight size={18}/></button>
-        <a href={oldApp}>使用原版 Streamlit <ExternalLink size={14}/></a>
+        {!staging && <a href={oldApp}>使用原版 Streamlit <ExternalLink size={14}/></a>}
       </form>
     </div>
   </main>;
@@ -104,9 +107,11 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
     </button>);
   const extra = <>
     {navItems.slice(4)}
-    <a className="navItem" target="_blank" rel="noopener noreferrer" href={oldApp}>
-      <ExternalLink size={18}/>原版工具與報表</a>
-    <p className="hint">計劃書、IRIS、Drive 等工具仍在原版，兩邊資料獨立。</p>
+    {!staging && <>
+      <a className="navItem" target="_blank" rel="noopener noreferrer" href={oldApp}>
+        <ExternalLink size={18}/>原版工具與報表</a>
+      <p className="hint">計劃書、IRIS、Drive 等工具仍在原版，兩邊資料獨立。</p>
+    </>}
   </>;
   const account = <div className="identity">
     <b className="initial">{user.username[0]}</b>
@@ -133,6 +138,7 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
         <button disabled={loading} className="refresh" aria-label="重新整理" title="重新整理" onClick={() => void refresh().catch(() => {})}><RotateCw size={17}/></button>
         <button className="btn" onClick={() => navigate("checkin")}><Plus size={18}/>打卡</button>
       </div>
+      {staging && <aside className="trialNotice"><strong>測試版</strong>只用模擬資料，請勿輸入真實客戶資料。</aside>}
       {error && <div className="notice" role="alert">{error} <button onClick={() => void refresh().catch(() => {})}>重試</button></div>}
       {!data && !error && <p role="status">載入工作台中…</p>}
       {data && <>

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import "./workspace.css";
 
 export const metadata: Metadata = {
-  title: "M+2 · Tim Team",
+  title: process.env.NEXT_PUBLIC_M2_STAGING === "1" ? "M+2 · 測試版" : "M+2 · Tim Team",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "M+2" },
 };
