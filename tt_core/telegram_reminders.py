@@ -1,6 +1,6 @@
 """Proactive Telegram reminders from AI Tim.
 
-* Daily (morning): 「今日要跟邊個」— open follow-ups due today or overdue.
+* Daily (morning): counts only — open follow-ups due today or overdue.
 * Sunday (evening): members under WEEKLY_MIN_ACTS activities this week.
 
 Only the Bot API ``sendMessage`` / ``getUpdates`` / ``getMe`` calls are used, so
@@ -75,8 +75,9 @@ def linked_chats() -> dict[str, str]:
     for _, r in df.iterrows():
         k = str(r.get("key") or "")
         v = str(r.get("value") or "").strip()
-        if k.startswith("tg_chat:") and v:
-            out[k.split(":", 1)[1]] = v
+        username = k.removeprefix("tg_chat:").strip()
+        if k.startswith("tg_chat:") and username and v:
+            out[username] = v
     return out
 
 
@@ -165,35 +166,20 @@ def complete_link(username: str) -> tuple[bool, str]:
     _set(f"tg_chat:{username}", chat_id)
     _set(f"tg_code:{username}", "")
     try:
-        send(chat_id, f"✅ {username}，AI Tim 提醒已連接！每朝會話你知今日要跟邊個。")
+        send(chat_id, f"✅ {username}，AI Tim 提醒已連接！每朝會提醒你今日要跟幾多個案。")
     except TelegramError:
         pass
     return True, "已連接 Telegram 提醒"
 
 
 # ── Message builders (pure; easy to test) ───────────────────────────────────
-def _fmt_date(v) -> str:
-    try:
-        return pd.Timestamp(v).strftime("%m/%d")
-    except Exception:
-        return ""
-
-
 def daily_message(username: str, due: pd.DataFrame, today: datetime.date) -> str | None:
     if due is None or due.empty:
         return None
-    lines = [f"🌅 {username}，早晨！今日要跟 {len(due)} 個："]
-    for _, r in due.head(8).iterrows():
-        nd = pd.Timestamp(r.get("next_date")) if str(r.get("next_date")) not in ("", "NaT", "nan") else None
-        late = ""
-        if nd is not None and nd.date() < today:
-            late = f"（過期 {(today - nd.date()).days} 日）"
-        action = str(r.get("next_action") or "").strip() or "跟進"
-        lines.append(f"• {r.get('person') or '—'}：{action}{late}")
-    if len(due) > 8:
-        lines.append(f"…仲有 {len(due) - 8} 個，入 M+2 主頁睇晒。")
-    lines.append("跟完記得喺 M+2 打卡 ✅")
-    return "\n".join(lines)
+    dates = pd.to_datetime(due.get("next_date", pd.Series(dtype="datetime64[ns]")), errors="coerce")
+    overdue = int((dates < pd.Timestamp(today)).sum())
+    late = f"（其中 {overdue} 個已逾期）" if overdue else ""
+    return f"🌅 早晨！今日要跟 {len(due)} 個案{late}。入 M+2 主頁睇詳情，跟完記得打卡 ✅"
 
 
 def weekly_message(username: str, wk_count: int, minimum: int) -> str | None:

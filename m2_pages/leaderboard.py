@@ -115,24 +115,38 @@ def _section_year_goal():
 
 
 def _render_stuck_case_rows(stuck: pd.DataFrame, *, key_prefix: str) -> None:
-    """Compact 卡案 list with mark-done for coach view."""
+    """Show coaching progress; only the owner sees and updates the actual case."""
+    from tt_core.privacy import action_label, case_progress
+
     if stuck is None or stuck.empty:
         st.success("呢度暫時冇逾期／今日要跟嘅案。")
         return
+    viewer = st.session_state.get("user")
     for _, row in stuck.iterrows():
+        owner = str(row.get("username") or "")
+        mine = bool(viewer and owner == viewer)
+        if not mine and not is_leader:
+            continue
         nd = row.get("next_date")
         try:
             nd_str = pd.to_datetime(nd).strftime("%Y-%m-%d") if pd.notna(nd) else "—"
         except Exception:
-            nd_str = str(nd or "—")
+            nd_str = "—"
+        overdue = int(row.get("overdue_days") or 0)
+        flag = "🔴" if overdue > 0 else "🟡"
+        if not mine:
+            status = f"逾期 {overdue} 日" if overdue else "今日到期"
+            st.markdown(
+                f"{flag} **{owner}**（{case_progress(row)}） · {status}  \n"
+                f"Next：{action_label(row.get('next_action'))} · 日期 `{nd_str}`"
+            )
+            st.divider()
+            continue
         person = str(row.get("person") or "")
         track = str(row.get("track") or "")
         stage = str(row.get("stage") or "")
         action = str(row.get("next_action") or "")
         reason = str(row.get("stuck_reason") or "")
-        owner = str(row.get("username") or "")
-        overdue = int(row.get("overdue_days") or 0)
-        flag = "🔴" if overdue > 0 else "🟡"
         owner_bit = f"**{owner}** · " if owner and key_prefix.startswith("team") else ""
         st.markdown(
             f"{flag} {owner_bit}**{person}**（{track}｜{stage}）  \n"
@@ -218,8 +232,8 @@ def _section_weekly_challenge():
     if is_leader and tab_coach is not None:
         with tab_coach:
             st.caption(
-                "一人一頁睇活動分、本月 FYC、未跟案同卡關原因；"
-                "優先跟卡案，而唔淨係追打卡次數。"
+                "一人一頁睇活動分、本月 FYC 同未跟案。"
+                "同事嘅個案只顯示階段、下一步類別同到期進度。"
             )
             overview = get_team_coach_overview()
             stuck_all = get_stuck_cases()

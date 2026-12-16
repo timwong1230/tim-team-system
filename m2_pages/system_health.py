@@ -27,7 +27,7 @@ def page_system_health():
                 with st.spinner("補寫中…"):
                     res = flush_pending_writes(force=True) or {"done": 0, "failed": None, "left": 0}
                 if res["failed"]:
-                    st.error(f"已補寫 {res['done']} 筆；仲有 {res['left']} 筆失敗：{res['failed']}")
+                    st.error(f"已補寫 {res['done']} 筆；仲有 {res['left']} 筆待同步。請檢查 Sheets 連線。")
                 else:
                     st.toast(f"已補寫 {res['done']} 筆", icon="✅")
                     st.rerun()
@@ -40,11 +40,11 @@ def page_system_health():
                 write_queue.clear()
                 st.session_state.pop("_health_confirm_clear", None)
                 st.rerun()
+        # Both queued payloads and Sheets error text can contain private case data.
+        st.caption("為保障私隱，只顯示同步紀錄，不展示資料內容或原始錯誤。")
         for it in items:
             when = _dt.datetime.fromtimestamp(float(it.get("at") or 0)).strftime("%m-%d %H:%M")
             with st.expander(f"{write_queue.describe(it)} · {when} · 試咗 {it.get('attempts', 0)} 次"):
-                st.caption(f"最後錯誤：{it.get('error') or '—'}")
-                st.json(it.get("data") or {}, expanded=False)
                 if st.button("放棄呢筆", key=f"health_drop_{it['qid']}"):
                     write_queue.remove(it["qid"])
                     st.rerun()
@@ -62,7 +62,7 @@ def page_system_health():
         (st.success if probe["ok"] else st.error)(probe["detail"])
     err = health.last_error()
     if err:
-        st.caption(f"最近一次錯誤（{err['age']}）：{err['detail']}")
+        st.caption(f"最近一次同步錯誤：{err['age']}")
 
     # --- Cache freshness ----------------------------------------------------
     st.markdown("#### 本機快取")
