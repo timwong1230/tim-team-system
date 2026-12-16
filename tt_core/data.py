@@ -22,7 +22,8 @@ from tt_core.constants import (
     SHEET_SCHEMAS,
     WEEKLY_MIN_ACTS,
 )
-from tt_core.db import read_data, run_query_gs, update_user_field
+from tt_core.db import read_data, run_query_gs, track_writes, update_user_field
+from tt_core import customers
 
 
 def is_guest_account(username: str = "", role: str = "") -> bool:
@@ -258,8 +259,8 @@ def _act_points(t: str) -> int:
     return 1
 
 
-def add_act(u, d, t, n):
-    run_query_gs(
+def add_act(u, d, t, n, *, timestamp=None, **links):
+    return run_query_gs(
         "INSERT",
         "activities",
         {
@@ -268,7 +269,8 @@ def add_act(u, d, t, n):
             "type": t,
             "points": _act_points(t),
             "note": n,
-            "timestamp": str(datetime.datetime.now()),
+            "timestamp": timestamp or str(datetime.datetime.now()),
+            **links,
         },
     )
 
@@ -282,7 +284,7 @@ def compose_pipeline_note(
     next_date,
     factfind: str,
 ) -> str:
-    """Structured note for activity feed + searchable follow-up context."""
+    """Private owner-only history. Never publish this in the team activity feed."""
     nd = str(next_date)
     header = (
         f"【{track}｜{stage}】{person}\n"
@@ -304,42 +306,66 @@ def add_pipeline_checkin(
     next_action: str,
     next_date,
     factfind: str,
-) -> None:
-    """Log activity points + open a follow-up for the home action list."""
+    customer_id="", case_id="", followup_id="", outcome="", status="open",
+    operation_id="", recorded_at="",
+) -> str:
+    """Write a history event, then retire only its selected predecessor.
+
+    Stable IDs and timestamps permit retrying a partially accepted operation.
+    Non-scoring outcomes (reschedule, no contact, etc.) do not create activity.
+    """
     person = str(person or "").strip()
     stage = str(stage or "").strip()
     next_action = str(next_action or "").strip()
-    if not person or not stage or not next_action or not next_date:
+    if not username or is_guest_account(username) or status not in {"open", "won", "done", "paused"}:
+        raise ValueError("無效嘅跟進操作。")
+    if not person or not stage or (status == "open" and (not next_action or not next_date)):
         raise ValueError("必須填寫對象、階段、Next action、跟進日期")
-
+    if not act_date or (next_date and pd.Timestamp(next_date) < pd.Timestamp(act_date)):
+        raise ValueError("跟進日期不可早過活動日期。")
+    op = operation_id or customers.new_id()
+    now = recorded_at or str(datetime.datetime.now())
+    cid, case = customers.resolve_checkin(
+        username, track, customer_id=customer_id, case_id=case_id,
+        followup_id=followup_id, operation_id=op,
+    )
+    links = dict(customer_id=cid, case_id=case)
+    if factfind.strip() == get_note_template("").strip():
+        factfind = ""
     note = compose_pipeline_note(
         track=track,
         person=person,
         stage=stage,
         next_action=next_action,
-        next_date=next_date,
+        next_date=next_date or "—",
         factfind=factfind,
     )
-    add_act(username, act_date, act_type, note)
-    close_open_followups(username, person, track)
-    now = str(datetime.datetime.now())
-    run_query_gs(
-        "INSERT",
-        "followups",
-        {
+    with track_writes() as receipt:
+        if act_type:
+            add_act(username, act_date, act_type, "", timestamp=now, id=op, **links)
+            if receipt.status == "failed":
+                return "failed"
+        run_query_gs("INSERT", "followups", {
+            "id": op,
+            **links,
             "username": username,
             "track": track,
             "person": person,
             "stage": stage,
             "next_action": next_action,
-            "next_date": str(next_date),
-            "status": "open",
+            "next_date": str(next_date or ""),
+            "status": status,
             "act_type": act_type,
+            "outcome": outcome or act_type,
+            "activity_id": op if act_type else "",
             "note": note,
             "created_at": now,
             "updated_at": now,
-        },
-    )
+        })
+        if receipt.status != "failed" and followup_id:
+            # Preserve original history and its timestamp when retiring a reminder.
+            run_query_gs("UPDATE", "followups", {"status": "done", **links}, row_id=followup_id)
+    return receipt.status
 
 
 def get_followups(username: str | None = None) -> pd.DataFrame:
@@ -413,31 +439,10 @@ def get_upcoming_followups(
     return upcoming.sort_values(by=sort_cols, ascending=True)
 
 
-def close_open_followups(username: str, person: str, track: str | None = None) -> int:
-    """Mark previous open follow-ups for same person as done (replaced by newer check-in)."""
-    df = get_followups(username)
-    if df.empty:
-        return 0
-    mask = (df["status"] == "open") & (df["person"].astype(str).str.strip() == str(person).strip())
-    if track:
-        mask = mask & (df["track"].astype(str) == str(track))
-    closed = 0
-    now = str(datetime.datetime.now())
-    for _, row in df[mask].iterrows():
-        rid = row.get("id")
-        if rid is None or str(rid).strip() == "":
-            continue
-        run_query_gs(
-            "UPDATE",
-            "followups",
-            {"status": "done", "updated_at": now},
-            row_id=rid,
-        )
-        closed += 1
-    return closed
-
-
-def mark_followup_done(followup_id) -> bool:
+def mark_followup_done(followup_id, *, username) -> bool:
+    row = customers._row(username, "followups", followup_id)
+    if row["status"] != "open":
+        return False
     return bool(
         run_query_gs(
             "UPDATE",
@@ -815,10 +820,12 @@ def get_all_act() -> pd.DataFrame:
     df = read_data("activities")
     if df.empty:
         return pd.DataFrame(
-            columns=["id", "username", "date", "type", "points", "note", "timestamp"]
+            columns=["id", "username", "date", "type", "points", "timestamp"]
         )
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
-    df = df.drop_duplicates(subset=["username", "date", "type", "note"], keep="first")
+    # Two real meetings on the same day can have identical type and empty notes.
+    # Legacy notes can contain the entire Fact Find; only project public fields.
+    df = df.reindex(columns=["id", "username", "date", "type", "points", "timestamp"])
     guest_names = {x.lower() for x in GUEST_USERNAMES}
     hide = set(INACTIVE_MEMBERS) | guest_names
     # Also drop any username whose role is Guest if we can resolve it
@@ -1089,7 +1096,7 @@ def _activities_to_plain_rows(df) -> list[dict]:
             {
                 "username": str(row.get("username", "") or ""),
                 "type": str(row.get("type", "") or ""),
-                "note": str(row.get("note", "") or ""),
+                "points": int(pd.to_numeric(row.get("points", 0), errors="coerce") or 0),
                 "when": act_time,
             }
         )
@@ -1108,7 +1115,7 @@ def show_notification_banner(rows, current_user):
         for row in (rows or [])[:20]:
             st.info(
                 f"**{row.get('username', '')}** — {row.get('type', '')}\n\n"
-                f"{row.get('note', '')}\n\n*{row.get('when', '')}*"
+                f"{row.get('points', 0)} 分 · *{row.get('when', '')}*"
             )
         if st.button("收到，知道了", type="primary", use_container_width=True, key="_notif_ack"):
             update_last_read_time(current_user)
