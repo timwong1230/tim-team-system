@@ -4,8 +4,9 @@ Run from the repository root with the base Python requirements (including the
 legacy identity helpers) and psycopg 3. No Google credentials or live Sheets
 access are used. Start with synthetic data in a disposable database.
 
-1. For a cutover, drain pending writes, pause edits and take one consistent,
-   private snapshot of all five sheets. Keep the originals encrypted, outside
+1. For an approved cutover, pause edits and scheduled jobs, drain pending writes
+   and take one consistent, private snapshot of all five core sheets and any
+   optional resources below. Keep the originals encrypted, outside
    Git: they can contain passwords, contact details and private notes.
 2. Download each tab as UTF-8 comma-separated CSV, with the original header
    row, naming the files as below. Keep IDs as text (no scientific notation)
@@ -17,28 +18,36 @@ access are used. Start with synthetic data in a disposable database.
    python -m m2_api.transfer import /private/snapshot
    ```
 
-4. Initialize a dedicated empty database with `m2_api/schema.sql` separately.
+4. Initialize a dedicated empty database (not Render staging). Use the full
+   installer; applying only `schema.sql` is insufficient for P4.
    Set `M2_DATABASE_URL` via the environment to the intended PostgreSQL DSN
    with a trusted search path. Keep writers stopped. After reviewing counts:
 
    ```sh
+   python -m m2_api.db
    python -m m2_api.transfer import /private/snapshot --apply
+   python -m m2_api.transfer verify /private/snapshot
    python -m m2_api.transfer export /private/new-reports
    ```
 
-   Apply revalidates the files, then locks all six M+2 tables against writes
+   Apply revalidates the files, then locks the M+2 tables against writes
    without waiting, checks that **every** table is empty, and inserts in one
    transaction. No schema creation, overwrite, upsert, seeding or resume.
-   A validation or SQL error aborts the load. A lost connection at commit
+   It compares each projected record including the inserted password hash before
+   commit. A validation or SQL error aborts the load. A lost connection at commit
    can leave the outcome unknown: inspect the target before retrying.
-5. Reconcile counts, scored events, points and monthly totals by owner against
+5. `verify` revalidates the snapshot and compares imported fields by key in a
+   read-only repeatable-read transaction. It detects extra, changed and missing
+   records, including optional resources. It excludes password hashes (new salts)
+   and operational tables. Check role-specific sign-in separately.
+   Independently reconcile counts, scored events, points and monthly totals by owner against
    the frozen source before switching clients. Keep the original snapshot and
    a PostgreSQL backup; the reports are **not** a restore format. If checks
    fail, keep clients on the original system and rehearse again in a fresh DB.
 
 ## CSV contract
 
-All files are required, even for empty tabs (header only). Column order does
+All five core files are required, even for empty tabs (header only). Column order does
 not matter. The minimum headers are shown below; include all available
 columns from `tt_core.constants.SHEET_SCHEMAS` to retain links and details.
 Unknown or duplicate headers and ragged nonblank rows fail validation.
@@ -76,10 +85,51 @@ Unknown or duplicate headers and ragged nonblank rows fail validation.
   date, otherwise use `act_date`, then `created_at` or `updated_at`. An
   explicit activity date cannot follow its due date or be in the future.
   Missing event times default to local midnight.
-- The target schema does not retain sheet-only fields such as user avatars,
-  teams, last-read times, prospect year/quarter/category, FYC source metadata
-  or separate sheet row IDs for merged rows. Sessions and retry receipts
-  are not migrated.
+- Team, avatar, last-read, prospect year, numeric quarter, recruit category and
+  FYC source/update time are retained when supplied. External avatar URLs are
+  not rendered: upload a local photo in Settings. Separate row IDs for merged
+  records, sessions and retry receipts are not carried forward.
+
+## Optional team data
+
+Include these files in the **same** snapshot to import them atomically. Review
+the dry-run counts for each expected nonempty file. Absent tabs are not fetched.
+If a tab is missing, do not proceed until the omission has been approved.
+
+| File | Transfer |
+| --- | --- |
+| `quarterly_offers.csv` | `id,quarter,kind,title` plus detail, sort, section, note and timestamp; Q1–Q4, `customer` or `agent`. |
+| `common_forms.csv` | `id,title,filename,drive_file_id` and metadata. No Drive binaries. Check read access and reselect the folder separately. |
+| `iris_agent_map.csv` | `username,iris_code`, one unique code per Member. Preserve leading zeroes. Resolve name-only mappings manually; names and notes are not used. |
+| `coach_knowledge.csv` | Contiguous parts from 1, same `doc_id,title,pages,uploaded_by,uploaded_at`, nonempty `text`. Rebuilds team documents; verify the last part against the original. No PDFs. |
+| `system_settings.csv` | Export **only** `key=team_sc`, `value` and `updated_at`. The HK year of the timestamp sets the year of the override. Confirm that year with the owner. Never export secrets or bot settings. |
+
+Keep historical `iris_sync_log`, `story_ammo`, unrelated settings, documents and
+originals in the restricted legacy archive. They are not imported as live data.
+Reauthorize external services separately. A legacy `YTD` row takes precedence
+over the monthly sum; verify it before cutover. Monthly report imports do not
+replace that override. Recheck the MDRT year and the annual rollover separately.
+
+## Restore rehearsal and rollback
+
+Use encrypted storage and private PostgreSQL service definitions for the source
+and **a different, empty** restore database. Keep both offline and stop writers
+until verification. Never point `M2_DATABASE_URL` or these services at staging.
+
+```sh
+umask 077
+pg_dump --dbname='service=m2_target' -Fc -f /private/pre-open.dump
+pg_restore --exit-on-error --single-transaction --dbname='service=m2_rehearsal' /private/pre-open.dump
+M2_DATABASE_URL='service=m2_rehearsal' python -m m2_api.transfer verify /private/snapshot
+```
+
+Confirm backup retention, role grants, private case access, FYC by month, open
+reminders and uploaded files on the restored copy. Do not enable any external
+jobs there. Obtain owner sign-off before changing the live URL or opening writes.
+If checks fail **before** writes, leave the new app closed and resume the original
+system. **After** writes, freeze both sides, take another full backup, reconcile
+all new and changed records and get sign-off before reopening one writer. No
+reverse sync or automatic merge is provided. Never restore over an active DB.
 
 ## Reports and tests
 
