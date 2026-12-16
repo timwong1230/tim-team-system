@@ -200,7 +200,8 @@ def test_postgres_import_and_reports(db, rows, tmp_path, capsys):
     assert db.execute("SELECT count(*) FROM m2_users").fetchone() == (0,)
     assert transfer.main(["import", source, "--apply"]) == 0
     users = {name: (digest, role, active, change, recruit)
-             for name, digest, role, active, change, recruit in db.execute("SELECT * FROM m2_users")}
+             for name, digest, role, active, change, recruit in db.execute(
+                 "SELECT username,password_hash,role,active,must_change,recruit FROM m2_users")}
     assert users[OWNER] == (HASH, "Member", True, False, 2)
     assert users["Guest"][1:3] == ("Guest", False)
     assert users["Wilson"][2] is False
