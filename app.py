@@ -78,6 +78,7 @@ from tt_core.db import (
     read_data,
     run_query_gs,
     warm_cache,
+    warm_home_cache,
 )
 from tt_core.page_loader import load_pages
 
@@ -789,6 +790,8 @@ from tt_core.mobile import (
     is_phone,
     is_tablet,
     mobile_top_nav,
+    nav_icon,
+    nav_title,
     render_install_guide,
 )
 from tt_core.styles import CUSTOM_CSS
@@ -796,7 +799,6 @@ from tt_core.styles import CUSTOM_CSS
 # Inline brand fallbacks — Cloud may cache an older tt_core.branding without page_icon_arg
 BRAND_NAME = "TIM TEAM"
 BRAND_APP = "TIM TEAM APP"
-BRAND_SYSTEM = "TIM TEAM SYSTEM"
 
 
 def page_icon_arg():
@@ -823,7 +825,6 @@ try:
 
     BRAND_NAME = getattr(_brand, "BRAND_NAME", BRAND_NAME) or BRAND_NAME
     BRAND_APP = getattr(_brand, "BRAND_APP", BRAND_APP) or BRAND_APP
-    BRAND_SYSTEM = getattr(_brand, "BRAND_SYSTEM", BRAND_SYSTEM) or BRAND_SYSTEM
 except Exception:
     pass
 
@@ -855,7 +856,7 @@ except Exception:
     except Exception:
         pass
 try:
-    st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+    st.html(CUSTOM_CSS)
 except Exception:
     pass
 # NOTE: Do NOT call init_db_gs() / inject_pwa_head() before login.
@@ -894,6 +895,7 @@ def _do_logout() -> None:
     st.session_state.pop("avatar", None)
     st.session_state.pop("_tt_last_active", None)
     st.session_state.pop("_pw_change_cleared", None)
+    st.session_state.pop("_warmed_at", None)
     st.session_state["_tt_logout_block"] = True
     try:
         from tt_core.auth_persist import clear_browser_session
@@ -922,6 +924,10 @@ def _esc_html(s: str) -> str:
     )
 
 
+def _select_sidebar_page(label: str) -> None:
+    st.session_state.update(_menu_choice=label, desktop_main_menu=label, _nav_pending=label)
+
+
 def _render_sidebar_nav(menu_items: list[str]) -> str:
     """Professional sidebar menu — buttons, never Streamlit radio (no dots)."""
     current = st.session_state.get("_menu_choice") or HOME_MENU
@@ -929,25 +935,17 @@ def _render_sidebar_nav(menu_items: list[str]) -> str:
         current = HOME_MENU if HOME_MENU in menu_items else (menu_items[0] if menu_items else HOME_MENU)
         st.session_state["_menu_choice"] = current
 
-    for idx, label in enumerate(menu_items):
-        if label == current:
-            st.markdown(
-                f'<div class="tt-nav-item tt-nav-item-active">'
-                f'<span class="tt-nav-bar"></span>'
-                f'<span class="tt-nav-text">{_esc_html(label)}</span>'
-                f"</div>",
-                unsafe_allow_html=True,
+    sections = {HOME_MENU: "工作空間", "🎁 季度優惠 & 獎賞": "業務資源",
+                "👥 帳戶管理": "管理", "👤 設定": "帳戶"}
+    with st.container(key="nav_rail", gap=None):
+        for idx, label in enumerate(menu_items):
+            if label in sections:
+                st.html(f'<div class="tt-side-nav-label">{sections[label]}</div>')
+            st.button(
+                nav_title(label), icon=nav_icon(label), key=f"tt_side_nav_{idx}",
+                type="primary" if label == current else "secondary", width="stretch",
+                on_click=_select_sidebar_page, args=(label,),
             )
-            continue
-        if st.button(
-            label,
-            key=f"tt_side_nav_{idx}",
-            use_container_width=True,
-        ):
-            st.session_state["_menu_choice"] = label
-            st.session_state["desktop_main_menu"] = label
-            st.session_state["_nav_pending"] = label
-            st.rerun()
     return current
 
 
@@ -980,19 +978,6 @@ if not st.session_state["logged_in"]:
         flush_pending_logout_clear()
     except Exception:
         pass
-
-    def _render_login_brand() -> None:
-        # Text-only brand hero — brand color via CSS class (inline color gets stripped on Cloud)
-        st.markdown(
-            f"""
-            <div class="tt-login-shell">
-              <div class="tt-login-brand">{BRAND_SYSTEM}</div>
-              <h1 class="tt-login-title">M+2 管理系統</h1>
-              <div class="tt-login-rule"></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
 
     def _do_login(u: str, p: str) -> None:
         # Fast path: authenticate against cache/Sheets first — do NOT block on
@@ -1036,37 +1021,33 @@ if not st.session_state["logged_in"]:
             except Exception:
                 pass
             _reset_nav_to_home()
-            st.toast(f"Welcome back, {d[0][0]}!", icon="🦁")
             st.rerun()
         else:
-            st.toast("登入失敗，請檢查帳密", icon="❌")
+            st.error("登入失敗，請檢查帳戶名稱同密碼。")
 
-    if MOBILE:
-        st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
-        _render_login_brand()
-        u = st.text_input("Username", placeholder="e.g. Tim", key="login_user_m")
-        p = st.text_input("Password", type="password", placeholder="••••••", key="login_pw_m")
-        if st.button("登入", type="primary", use_container_width=True, key="login_btn_m"):
-            _do_login(u, p)
-        render_install_guide(compact=True)
-        st.markdown(
-            '<div class="tt-login-foot">每年目標 M+2 · 加到主畫面更快開</div>',
-            unsafe_allow_html=True,
+    with st.container(key="login_shell", gap=None):
+        st.html(
+            f'<div class="tt-login-art"><div class="tt-wordmark">{_esc_html(BRAND_NAME)}</div>'
+            '<h1>M<span>+</span>2</h1><div>活動量管理系統</div></div>'
         )
-    else:
-        _l, _c, _r = st.columns([1, 1.15, 1])
-        with _c:
-            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-            _render_login_brand()
-            u = st.text_input("Username", placeholder="e.g. Tim", key="login_user")
-            p = st.text_input("Password", type="password", placeholder="••••••", key="login_pw")
-            if st.button("登入系統", type="primary", use_container_width=True, key="login_btn"):
-                _do_login(u, p)
-            render_install_guide(compact=True)
-            st.markdown(
-                '<div class="tt-login-foot">2026 MDRT $512,800 · M+2 = 百萬年薪之路</div>',
-                unsafe_allow_html=True,
-            )
+        with st.container(key="login_fields"):
+            st.markdown("## 歡迎返嚟")
+            st.caption(f"登入你嘅 {BRAND_NAME} 工作空間")
+            with st.form("login_form", border=False):
+                u = st.text_input("帳戶名稱", placeholder="輸入登入名稱", key="login_user",
+                                  autocomplete="username", icon=":material/person:")
+                p = st.text_input("密碼", type="password", placeholder="輸入密碼", key="login_pw",
+                                  autocomplete="current-password", icon=":material/lock:")
+                submit = st.form_submit_button("登入系統", type="primary", width="stretch")
+            if submit:
+                if not u.strip() or not p:
+                    st.error("請填寫帳戶名稱同密碼。")
+                else:
+                    with st.spinner("正在登入…"):
+                        _do_login(u, p)
+            st.caption("忘記密碼？請聯絡 Leader 重設。")
+            if MOBILE:
+                render_install_guide(compact=True)
     st.stop()
 
 
@@ -1151,24 +1132,17 @@ except Exception:
 if st.session_state.get("_force_home_once"):
     _reset_nav_to_home()
 
-# Warm disk cache once per browser session so pages read locally (fast + offline-safe)
+# Defer reports, forms, the PDF knowledge base and other off-page data.
 try:
-    if not st.session_state.get("_warmed_at"):
-        try:
-            with st.spinner("正在載入團隊數據（首次會稍慢，之後會用快取）…"):
-                warm_cache(force=False)
-        except Exception:
-            st.session_state["_warmed_at"] = True
-
-    try:
-        check_notifications(st.session_state.get("user"))
-    except Exception:
-        pass
     is_leader = st.session_state.get("role") == "Leader"
     is_guest = is_guest_account(
         st.session_state.get("user") or "",
         st.session_state.get("role") or "",
     )
+    if not is_guest and not st.session_state.get("_warmed_at"):
+        with st.spinner("正在載入今日工作…"):
+            warm_home_cache(leader=is_leader)
+        st.session_state["_warmed_at"] = True
     try:
         conn = connection_banner_state()
     except Exception:
@@ -1299,33 +1273,16 @@ elif _prev_menu in _LEGACY_RECRUIT_TOOL_MAP:
         st.session_state["_nav_pending"] = RECRUIT_TOOLS_MENU
 
 with st.sidebar:
-    st.markdown(
-        f"""
-        <div class="tt-side-brand">
-          <div class="tt-side-kicker">{BRAND_SYSTEM}</div>
-          <div class="tt-side-user">{st.session_state['user']}</div>
-          <div class="tt-side-role">{st.session_state['role']}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    _name = str(st.session_state["user"])
+    _photo = str(st.session_state.get("avatar") or "")
+    _avatar = _esc_html(_name[:1].upper())
+    if _photo.startswith("data:image/") or (_photo.startswith("https://") and "ui-avatars.com" not in _photo):
+        _avatar = f'<img src="{_esc_html(_photo)}" alt="">'
+    st.html(
+        f'<div class="tt-side-brand"><b>M<span>+</span>2</b><div class="tt-wordmark">{_esc_html(BRAND_NAME)}</div></div>'
+        f'<div class="tt-profile"><div class="tt-avatar">{_avatar}</div>'
+        f'<strong>{_esc_html(_name)}</strong><small>{_esc_html(st.session_state["role"])}</small></div>'
     )
-    if st.session_state.get("avatar"):
-        st.image(st.session_state["avatar"], width=56 if SIDEBAR_NAV else 64)
-
-    if conn["level"] == "ok":
-        st.caption(f"⚡ {conn['label']}")
-    elif conn["level"] == "degraded":
-        st.caption(f"📡 {conn['label']}")
-    else:
-        st.caption(conn["label"])
-
-    sync = last_iris_sync()
-    if sync:
-        st.caption(f"同步 {str(sync.get('synced_at', ''))[:16]}")
-    else:
-        st.caption("尚未同步業績")
-
-    st.markdown('<div class="tt-side-nav-label">導航</div>', unsafe_allow_html=True)
     # Desktop + iPad: button nav (no radio dots). Phone: top popover.
     menu = st.session_state.get("_menu_choice", menu_items[0])
     if SIDEBAR_NAV:
@@ -1336,10 +1293,14 @@ with st.sidebar:
         st.caption("用上方選單切換功能；側欄放設定同登出。")
         render_install_guide(compact=True)
 
-    st.markdown('<div class="tt-side-spacer"></div>', unsafe_allow_html=True)
-    st.markdown('<div class="tt-side-nav-label">帳戶</div>', unsafe_allow_html=True)
+    sync = None if is_guest else last_iris_sync()
+    _sync_stamp = f" · 業績 {str(sync.get('synced_at', ''))[:16]}" if sync else ""
+    st.html(
+        f'<div class="tt-connection" data-status="{conn["level"]}">'
+        f'{_esc_html(conn["label"] + _sync_stamp)}</div>'
+    )
     if st.button(
-        "↻ 重新整理數據",
+        "重新整理數據", icon=":material/refresh:",
         use_container_width=True,
         type="secondary",
         help="強制向 Google Sheets 拉最新數據",
@@ -1349,14 +1310,13 @@ with st.sidebar:
             warm_cache(force=True)
         st.toast("數據已更新", icon="✅")
         st.rerun()
-    if st.button("登出", use_container_width=True, type="secondary", key="sidebar_logout"):
+    if st.button("登出", icon=":material/logout:", use_container_width=True, type="secondary", key="sidebar_logout"):
         _do_logout()
 
 if PHONE:
-    st.markdown('<div class="tt-mobile-nav">', unsafe_allow_html=True)
-    menu = mobile_top_nav(menu_items, st.session_state.get("_menu_choice"))
-    st.session_state["_menu_choice"] = menu
-    st.markdown("</div>", unsafe_allow_html=True)
+    with st.container(key="tt-mobile-nav"):
+        menu = mobile_top_nav(menu_items, st.session_state.get("_menu_choice"))
+        st.session_state["_menu_choice"] = menu
 
 if conn["level"] == "degraded":
     st.warning(
@@ -1390,6 +1350,9 @@ if _pending_n:
             else:
                 st.toast("已全部補寫到雲端", icon="✅")
                 st.rerun()
+
+if not is_guest:
+    check_notifications(st.session_state["user"])
 
 # Global Iris banner kept light — Admin home has the actionable CTA.
 if is_leader and "我的主頁" not in str(menu or ""):
@@ -1487,5 +1450,16 @@ elif "系統狀態" in menu:
         st.warning("只有 Leader 可以睇系統狀態")
 elif "設定" in menu:
     _safe_page("設定", page_profile)
+
+# Streamlit preserves the main scroll offset even when switching to a different
+# page. Keep it for edits and pagination, but start each new page at its title.
+if st.session_state.get("_last_rendered_menu") != menu:
+    st.session_state["_last_rendered_menu"] = menu
+    st.html(
+        """<script>
+        requestAnimationFrame(() => document.querySelector('[data-testid="stMain"]')?.scrollTo(0, 0));
+        </script>""",
+        unsafe_allow_javascript=True,
+    )
 
 # cloud_redeploy_stamp: 2026-10-18T00:55Z

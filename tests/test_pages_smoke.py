@@ -53,3 +53,81 @@ def test_page_renders_without_exception(menu):
     # No Sheets credentials here, so background writes queue and show this banner.
     errors = [str(e.value) for e in at.error if "未寫入雲端" not in str(e.value)]
     assert not errors, errors
+
+
+def test_collapsed_prospects_do_not_build_product_widgets(monkeypatch):
+    import pandas as pd
+    from tt_core import prospects
+
+    rows = pd.DataFrame([{
+        "id": i, "name": f"客戶 {i}", "year": prospects.current_year(),
+        "quarter": i % 4 + 1, "list_type": "sales", "fyc": 100,
+    } for i in range(40)])
+    monkeypatch.setattr(prospects, "get_prospects", lambda **kwargs: rows)
+    at = AppTest.from_file(_APP)
+    for key, value in dict(logged_in=True, user="Demo", role="Member", avatar="",
+                           _menu_choice="📋 準客戶名單").items():
+        at.session_state[key] = value
+    at.run()
+    assert not at.error and not at.exception
+    assert any("新增準客戶" in panel.label for panel in at.expander)
+    assert not at.number_input
+    at.text_input(key=f"pl_search_Demo_{prospects.current_year()}").input("客戶 37").run()
+    assert [p.label for p in at.expander if "客戶 " in p.label] == ["客戶 37　·　FYC $100.00"]
+
+
+def test_checkin_does_not_load_history_until_selected(monkeypatch):
+    calls = []
+    monkeypatch.setattr("tt_core.data.get_all_act", lambda: calls.append(True))
+    at = AppTest.from_file(_APP)
+    for key, value in dict(logged_in=True, user="Demo", role="Member", avatar="",
+                           _menu_choice="📝 打卡 Check-in").items():
+        at.session_state[key] = value
+    at.run()
+    assert not at.exception and not at.error
+    assert at.text_input(key="ci_person") is not None
+    assert not calls
+
+
+def test_checkin_retains_prefill_on_validation_and_resets_on_success(monkeypatch):
+    writes = []
+    monkeypatch.setattr("tt_core.data.add_pipeline_checkin", lambda user, **kw: writes.append(kw))
+    at = AppTest.from_file(_APP)
+    for key, value in dict(logged_in=True, user="Demo", role="Member", avatar="",
+                           ci_prefill_person="陳先生", _menu_choice="📝 打卡 Check-in").items():
+        at.session_state[key] = value
+    at.run()
+    at.text_area(key="ci_notes_0").input("保留呢段資料")
+    at.form_submit_button[0].click().run()
+    assert not writes and not at.exception
+    assert "請填寫下一步" in at.error[0].value
+    assert at.text_input(key="ci_person").value == "陳先生"
+    assert at.text_area(key="ci_notes_0").value == "保留呢段資料"
+    at.text_input(key="ci_next_0").input("安排面談")
+    at.form_submit_button[0].click().run()
+    assert not at.exception and not at.error
+    assert len(writes) == 1 and writes[0]["person"] == "陳先生"
+    assert at.text_input(key="ci_person").value == ""
+    assert at.text_input(key="ci_next_1").value == ""
+
+
+def test_new_sales_prospect_resets_only_after_success(monkeypatch):
+    writes = []
+    monkeypatch.setattr("tt_core.prospects.add_sales_prospect", lambda user, **kw: writes.append(kw))
+    at = AppTest.from_file(_APP)
+    for key, value in dict(logged_in=True, user="Demo", role="Member", avatar="",
+                           pl_as_expander=True, _menu_choice="📋 準客戶名單").items():
+        at.session_state[key] = value
+    at.run()
+    at.text_input(key="pl_as_g0_name").input("陳先生")
+    at.selectbox(key="pl_as_q").select(3)
+    at.button(key="pl_as_g0_submit").click().run()
+    assert not writes and not at.exception
+    assert at.text_input(key="pl_as_g0_name").value == "陳先生"
+    at.number_input[0].set_value(10000.0)
+    at.button(key="pl_as_g0_submit").click().run()
+    assert not at.error and not at.exception
+    assert len(writes) == 1 and writes[0]["quarter"] == 3
+    assert at.selectbox(key="pl_as_q").value == 3
+    assert at.text_input(key="pl_as_g1_name").value == ""
+    assert all(field.value == 0 for field in at.number_input)

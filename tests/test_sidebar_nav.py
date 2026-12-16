@@ -12,7 +12,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 _APP = _app_src.app_source()
-_STYLES = (_ROOT / "tt_core" / "styles.py").read_text(encoding="utf-8")
+from tt_core.styles import CUSTOM_CSS as _STYLES
 
 
 def test_is_tablet_detects_ipad():
@@ -37,7 +37,8 @@ def test_is_phone_excludes_ipad():
 def test_app_uses_button_sidebar_nav_not_radio():
     assert "SIDEBAR_NAV" in _APP
     assert "def _render_sidebar_nav" in _APP
-    assert "tt-nav-item-active" in _APP
+    assert 'type="primary" if label == current else "secondary"' in _APP
+    assert 'on_click=_select_sidebar_page' in _APP
     # Must not use st.radio for the main sidebar menu anymore
     side_nav_fn = _APP[
         _APP.index("def _render_sidebar_nav") : _APP.index(
@@ -49,10 +50,7 @@ def test_app_uses_button_sidebar_nav_not_radio():
 
 
 def test_sidebar_css_has_subtle_active_state():
-    assert ".tt-nav-item-active" in _STYLES
-    assert ".tt-nav-bar" in _STYLES
-    assert "background: #F7F1DE" in _STYLES
-    assert "border: 1px solid #D4AF37" in _STYLES
-    # No flashy glow / top gold stripe
-    assert "tt-nav-item-active::before" not in _STYLES
-    assert "0 6px 18px rgba(197, 160, 40" not in _STYLES
+    active = _STYLES.split('[data-testid="stSidebar"] .stButton > button[kind="primary"] {')[1].split("}")[0]
+    assert "background: var(--gold-soft)" in active
+    assert "color: var(--gold-deep)" in active
+    assert "box-shadow" not in active

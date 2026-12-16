@@ -99,7 +99,7 @@ def test_menu_renamed():
     src = _app_src.app_source()
     block = src.split("else:\n    menu_items = [")[1].split("]")[0]
     assert "📋 準客戶名單" in block
-    assert "Extra 10 已開" in src
+    assert "Extra 10% 已開啟" in src
     assert "QSB 已開" not in src
 
 

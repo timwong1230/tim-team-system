@@ -601,9 +601,13 @@ def get_team_coach_overview(*, today=None) -> pd.DataFrame:
             mtd_map[str(r["username"])] = float(r.get("fyc") or 0)
 
     skip = {x.lower() for x in CHECKIN_CHALLENGE_SKIP}
+    # The overview needs counts and dates, not a per-member scan and reason text.
+    due = get_due_followups(on_or_before=today)
+    by_member = due.groupby("username")["next_date"]
+    counts = by_member.size().to_dict()
+    oldest = by_member.min().to_dict()
     rows = []
     for u in members:
-        stuck = get_stuck_cases(u, on_or_before=today)
         wk = wk_map.get(u, {"wk_score": 0, "wk_count": 0})
         skipped = str(u).strip().lower() in skip
         rows.append(
@@ -612,10 +616,10 @@ def get_team_coach_overview(*, today=None) -> pd.DataFrame:
                 "wk_score": wk["wk_score"],
                 "wk_count": wk["wk_count"],
                 "mtd_fyc": mtd_map.get(u, 0.0),
-                "stuck_count": int(len(stuck)),
+                "stuck_count": int(counts.get(u, 0)),
                 # Temporary skips (KK) never count as short on weekly acts
                 "needs_acts": (not skipped) and wk["wk_count"] < WEEKLY_MIN_ACTS,
-                "max_overdue": int(stuck["overdue_days"].max()) if not stuck.empty else 0,
+                "max_overdue": (today - oldest[u].date()).days if u in oldest else 0,
             }
         )
     out = pd.DataFrame(rows)
@@ -1094,9 +1098,13 @@ def _activities_to_plain_rows(df) -> list[dict]:
 
 def show_notification_banner(rows, current_user):
     """Inline banner only — avoid @st.dialog (Cloud Oh-no crash risk)."""
-    with st.container(border=True):
-        st.markdown(f"### 團隊最新戰報")
-        st.markdown(f"**Hi {current_user}，你不在的時候，團隊發生了以下動態：**")
+    banner = st.expander(
+        f"團隊戰報 · 最新 {len(rows)} 則未讀", icon=":material/notifications:",
+        key="_notif_panel", on_change="rerun",
+    )
+    if not banner.open:
+        return
+    with banner:
         for row in (rows or [])[:20]:
             st.info(
                 f"**{row.get('username', '')}** — {row.get('type', '')}\n\n"
@@ -1174,12 +1182,10 @@ def check_notifications(current_user: str):
             & (~act_df["username"].astype(str).str.strip().str.lower().isin(guest_names))
         ]
         st.session_state["_notif_checked_this_login"] = True
-        rows = _activities_to_plain_rows(new_activities)
+        rows = _activities_to_plain_rows(new_activities.nlargest(20, "timestamp_dt"))
         if rows:
             st.session_state["_notif_pending_payload"] = rows
             show_notification_banner(rows, current_user)
-        else:
-            update_last_read_time(current_user)
     except Exception:
         # Never let the login banner take down the whole app
         st.session_state["_notif_checked_this_login"] = True

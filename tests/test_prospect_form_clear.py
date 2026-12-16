@@ -20,7 +20,9 @@ def test_sales_add_uses_generation_prefix_and_keyed_expander():
     req_end = src.index("with tab_sales:")
     request_body = src[req_start:req_end]
     assert 'st.session_state["pl_as_gen"]' in request_body
-    assert 'st.session_state["pl_as_expander"] = True' in request_body
+    # Streamlit owns the keyed expander's open state; don't mutate after render.
+    assert 'st.session_state["pl_as_expander"] =' not in request_body
+    assert 'if add_panel.open' in src
     # Must not assign widget values after widgets exist (old crash path)
     assert "_apply_clear_add_sales_form" not in src
     assert 'st.session_state.pop("pl_as_keep_open"' not in src
