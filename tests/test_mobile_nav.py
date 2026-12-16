@@ -159,7 +159,8 @@ def test_app_uses_go_menu_on_home_buttons():
     assert "from tt_core.mobile import" in src
     assert "go_menu" in src
     assert 'go_menu("📝 打卡 Check-in")' in src
-    assert 'go_menu("📋 準客戶名單")' in src
+    assert 'go_menu("👤 客戶中心")' in src
+    assert 'go_menu("📋 準客戶名單")' in (_ROOT / "tt_core/customer_ui.py").read_text(encoding="utf-8")
     assert 'go_menu("🧠 AI Tim"' in src
     mob = (_ROOT / "tt_core" / "mobile.py").read_text(encoding="utf-8")
     assert "mobile_top_nav" in mob

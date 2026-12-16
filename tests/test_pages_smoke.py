@@ -15,6 +15,7 @@ MENUS = [
     "🏠 我的主頁",
     "🧠 AI Tim",
     "📊 團隊 Dashboard",
+    "👤 客戶中心",
     "📋 準客戶名單",
     "📝 打卡 Check-in",
     "🏅 龍虎榜",
@@ -131,3 +132,30 @@ def test_new_sales_prospect_resets_only_after_success(monkeypatch):
     assert at.selectbox(key="pl_as_q").value == 3
     assert at.text_input(key="pl_as_g1_name").value == ""
     assert all(field.value == 0 for field in at.number_input)
+
+
+@pytest.mark.parametrize("user,role", [("Admin", "Leader"), ("Other", "Member"), ("guest", "Guest")])
+def test_other_account_cannot_open_owner_profile(user, role):
+    import pandas as pd
+    from tt_core import cache_store
+
+    cache_store.save_sheet("prospects", pd.DataFrame([dict(
+        id="p", username="Demo", name="PRIVATE NAME", customer_id="secret", case_id="case",
+        list_type="sales", factfind="PRIVATE NOTE", fyc="1100", year=2026, quarter=4,
+    )]))
+    at = AppTest.from_file(_APP)
+    for key, value in dict(logged_in=True, user=user, role=role, avatar="",
+                           _customer_focus=("Demo", "secret", "case"), _menu_choice="👤 客戶中心").items():
+        at.session_state[key] = value
+    at.run()
+    assert not at.exception and not at.error
+    assert not at.text_area
+    visible = " ".join(str(el.value) for section in (at.markdown, at.caption, at.text, at.subheader)
+                       for el in section)
+    assert "PRIVATE" not in visible
+    if role == "Leader":
+        assert "只供負責同事查閱" in at.info[0].value
+    elif role == "Guest":
+        assert at.session_state["_menu_choice"] == "🏠 我的主頁"
+    else:
+        assert any("重新選擇" in w.value for w in at.warning)
