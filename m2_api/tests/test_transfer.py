@@ -252,6 +252,34 @@ def test_postgres_failure_rolls_back_and_redacts(db, rows, tmp_path, capsys):
     assert OWNER not in err and "MDRT_2027" not in err and "Transfer failed" in err
 
 
+def test_reconcile_checks_values_without_showing_private_data(db, rows, tmp_path, capsys):
+    rows["users"][0].update(password="test-only-account", team="Team A", avatar="legacy-avatar")
+    rows["prospects"][0].update(year="2027", quarter="2", recruit_category="Category")
+    source = write(tmp_path, rows)
+    assert transfer.main(["import", source, "--apply"]) == 0
+    assert transfer.main(["verify", source]) == 0
+    assert db.execute("SELECT team,avatar FROM m2_users").fetchone() == ("Team A", "legacy-avatar")
+    assert db.execute("SELECT year,quarter,recruit_category FROM m2_cases WHERE year IS NOT NULL").fetchone() == (
+        2027, 2, "Category")
+    db.execute("UPDATE m2_fyc SET amount=amount+1 WHERE month='YTD'")
+    db.execute("UPDATE m2_fyc SET amount=amount-1 WHERE month='2024-01'")
+    assert transfer.main(["verify", source]) == 1
+    result = capsys.readouterr()
+    assert "m2_fyc: data mismatch" in result.err
+    for value in [OWNER, "ClientExample", "test-only-account", "legacy-avatar", PRIVATE]:
+        assert value not in result.err + result.out
+
+
+def test_reconcile_before_commit_detects_silent_changes(db, rows, tmp_path, capsys):
+    db.execute("""CREATE FUNCTION wrong_points() RETURNS trigger LANGUAGE plpgsql AS $$
+                  BEGIN NEW.points := 0; RETURN NEW; END; $$""")
+    db.execute("""CREATE TRIGGER changed BEFORE INSERT ON m2_events
+                  FOR EACH ROW EXECUTE FUNCTION wrong_points()""")
+    assert transfer.main(["import", write(tmp_path, rows), "--apply"]) == 1
+    assert "m2_events: data mismatch" in capsys.readouterr().err
+    assert db.execute("SELECT count(*) FROM m2_users").fetchone() == (0,)
+
+
 def test_postgres_refuses_busy_or_incomplete_schema(db, rows, tmp_path):
     args = ["import", write(tmp_path, rows), "--apply"]
     with db.transaction():

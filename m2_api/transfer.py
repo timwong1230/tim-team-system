@@ -356,6 +356,34 @@ def insert_snapshot(conn, snapshot):
                 sql.SQL(", ").join(map(sql.Placeholder, columns)))
             cur.executemany(query, rows.values())
             require(cur.rowcount == len(rows), "unexpected inserted row count")
+    reconcile(conn, snapshot, check_hash=True)
+
+
+def reconcile(conn, snapshot, *, check_hash=False):
+    """Check each owner's projected records, not just team totals.
+
+    During import compare the actual hashes. A separate run may have generated
+    fresh salts from plaintext cells, so never compare those new hashes later.
+    Do not put a key, name or value in validation errors.
+    """
+    from psycopg import sql
+
+    keys = {"m2_users": ("username",), "m2_cases": ("owner", "case_id"),
+            "m2_events": ("owner", "id"), "m2_fyc": ("owner", "month")}
+    for table, expected in snapshot.tables().items():
+        sample = next(iter(expected.values()), {})
+        columns = [k for k in sample if check_hash or k != "password_hash"]
+        query = sql.SQL("SELECT {} FROM {}").format(
+            sql.SQL(", ").join(map(sql.Identifier, columns or keys[table])), sql.Identifier(table))
+        seen = 0
+        for record in conn.execute(query):
+            seen += 1
+            row = dict(zip(columns or keys[table], record))
+            parts = tuple(row[k] for k in keys[table])
+            source = expected.get(parts[0] if len(parts) == 1 else parts)
+            require(source and all(row[k] == source[k] for k in columns),
+                    f"{table}: data mismatch; do not cut over")
+        require(seen == len(expected), f"{table}: count mismatch; do not cut over")
 
 
 # Explicit reporting projection: no credentials, private notes or client details.
@@ -402,14 +430,23 @@ def main(argv=None):
     load = commands.add_parser("import", allow_abbrev=False)
     load.add_argument("directory", type=Path)
     load.add_argument("--apply", action="store_true", help="write to an initialized empty database")
+    commands.add_parser("verify").add_argument("directory", type=Path)
     commands.add_parser("export").add_argument("directory", type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.command == "import":
+        if args.command in ("import", "verify"):
             snapshot = Snapshot(args.directory)
-            if args.apply:
+            if args.command == "verify":
+                with connect() as conn:
+                    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                    conn.execute("SET LOCAL row_security = off")
+                    reconcile(conn, snapshot)
+                action = "verified"
+            elif args.apply:
                 apply(snapshot)
-            action = "applied" if args.apply else "dry run"
+                action = "applied"
+            else:
+                action = "dry run"
             counts = {k: len(v) for k, v in snapshot.tables().items()}
         else:
             counts = export(args.directory)
