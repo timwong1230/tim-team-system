@@ -62,6 +62,21 @@ def main():
             expect(page.get_by_text(text, exact=True)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
+        # The full menu must fit on a phone without exposing leader-only controls.
+        drawer = page.get_by_role("dialog", name="更多功能")
+        button("更多").click()
+        expect(drawer.get_by_role("button", name="帳戶管理")).to_have_count(0)
+        expect(drawer.get_by_role("button", name="業績報告同步")).to_have_count(0)
+        for label in ("準客戶名單", "龍虎榜", "計劃書", "季度優惠", "常用表格", "招募工具", "每日新聞"):
+            expect(drawer.get_by_role("button", name=label, exact=True)).to_be_attached()
+        drawer.get_by_role("button", name="個人設定").click()
+        expect(page.get_by_role("heading", name="個人設定")).to_be_visible()
+        expect(page.get_by_text("加到手機主畫面")).to_be_visible()
+        button("我的主頁").click()
+        page.get_by_role("navigation", name="常用功能").get_by_role("button", name="客戶工具").click()
+        expect(page.get_by_role("heading", name="客戶工具")).to_be_visible()
+        expect(page.locator(".hub button")).to_have_count(6)
+
         other = context.new_page()
         other.goto(url)
         expect(other.get_by_text("今日行動中心")).to_be_visible()
@@ -73,6 +88,12 @@ def main():
         button("團隊總覽").click()
         expect(page.get_by_role("heading", name="Tim", level=2)).to_be_visible()
         expect(page.get_by_text(name)).to_have_count(0)
+        button("帳戶管理").click()
+        expect(page.get_by_text("現有帳戶", exact=False)).to_be_visible()
+        button("系統狀態").click()
+        expect(page.get_by_text("PostgreSQL 已連線")).to_be_visible()
+        if staging:
+            expect(page.get_by_text("測試版 · 外部服務已停用")).to_be_visible()
         button("登出").click()
         expect(button("登入工作台")).to_be_visible()
         assert not errors, errors
