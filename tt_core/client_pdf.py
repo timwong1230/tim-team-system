@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+from tempfile import NamedTemporaryFile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,22 @@ def resolve_cjk_font() -> str:
     cached = _cache_font_dir() / "SimHei.ttf"
     if cached.is_file() and cached.stat().st_size > 100_000:
         return str(cached)
+    # Render's Python runtime has no system CJK fonts. Use the existing
+    # PyMuPDF distribution so the first client PDF needs no network access.
+    bundled = _cache_font_dir() / "DroidSansFallback.ttf"
+    if bundled.is_file():
+        return str(bundled)
+    try:
+        import pymupdf
+
+        font = pymupdf.Font("china-t").buffer
+        if font:
+            with NamedTemporaryFile(dir=bundled.parent, delete=False) as temp:
+                temp.write(font)
+            os.replace(temp.name, bundled)
+            return str(bundled)
+    except (ImportError, RuntimeError, OSError):
+        pass
     try:
         req = Request(_FALLBACK_FONT_URL, headers={"User-Agent": "TIM-TEAM-PDF/1.0"})
         with urlopen(req, timeout=30) as resp:
