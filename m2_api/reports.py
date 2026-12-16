@@ -184,13 +184,32 @@ def pdf_rows(raw):
         raise HTTPException(422, "請用無加密、100 頁以內嘅 MDRT PDF。")
     # Do not assume the last number on an arbitrary line is eligible credit.
     heading = False
+    columns = None
     for page in reader.pages:
         text = page.extract_text(extraction_mode="layout") or ""
         if "totalcrediteligibleformdrt" in compact(text):
             heading = True
+            columns = None
         if not heading:
             continue
         for line in text.splitlines():
+            # Positioned PDF cells are separated by layout whitespace. Only
+            # trust the index when all cells are present, including other totals.
+            cells = re.split(r"\s{2,}", line.strip())
+            header = [compact(cell) for cell in cells]
+            if "totalcrediteligibleformdrt" in header:
+                code = column(header, IRIS_CODE_ALIASES)
+                name = column(header, IRIS_AGENT_ALIASES)
+                amount = column(header, ["Total Credit eligible for MDRT"])
+                if code is not None or name is not None:
+                    columns = len(header), code, name, amount
+                continue
+            if columns:
+                width, code, name, amount = columns
+                if len(cells) == width:
+                    yield (cells[code] if code is not None else "",
+                           cells[name] if name is not None else "", cells[amount], "")
+                continue
             line = " ".join(line.split())
             if len(line) > 512:
                 continue
@@ -230,7 +249,7 @@ def parse(raw, filename, kind):
     if not result:
         detail = ("請核對顧問欄及 MTD_Comp_FYC，唔接受 Submission 或 YTD。"
                   if kind == "daily" else
-                  "請核對顧問欄及 Total Credit eligible for MDRT。掃描或多金額欄 PDF 請改用 CSV。")
+                  "請核對顧問欄及 Total Credit eligible for MDRT。掃描或欄位未對齊嘅 PDF 請改用 CSV。")
         raise HTTPException(422, detail)
     return result
 
@@ -357,10 +376,12 @@ def confirm(body: Confirmation, user: Leader):
         # Pin account roles and mappings and compare the previewed balances in
         # the writes themselves. A single stale row rolls back the entire sync.
         db.execute("LOCK TABLE m2_report_agents IN SHARE MODE")
+        owners = sorted({r["username"] for r in saved["changes"]} | {user})
         people = db.execute("""
             SELECT username, role, code FROM m2_users u LEFT JOIN m2_report_agents USING (username)
-            WHERE active FOR SHARE OF u
-        """).fetchall()
+            WHERE active AND username=ANY(%s)
+            ORDER BY username COLLATE "C" FOR SHARE OF u
+        """, (owners,)).fetchall()
         if not any(p["username"] == user and p["role"] == "Leader" for p in people):
             raise HTTPException(403, "只限主管同步業績報告。")
         roster = {p["username"]: p["code"] for p in people if p["role"] == "Member"}

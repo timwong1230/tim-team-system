@@ -196,6 +196,31 @@ def test_mdrt_pdf_text_only_and_separate_from_fyc(workspace):
     assert balances(connect) == before | {("Tim", "MDRT_2027"): 398944}
 
 
+def test_mdrt_positioned_pdf_selects_eligible_credit_not_last_amount(workspace):
+    from fpdf import FPDF
+
+    client, connect, _ = workspace
+    agent(client, "Tim", "30947")
+    agent(client, "Amy", "12345")
+    doc = FPDF()
+    doc.add_page()
+    doc.set_font("Helvetica", size=9)
+    for x, title, tim, amy in [
+        (8, "Agent Code", "30947", "12345"),
+        (38, "Agent Name", "Tim", "Amy"),
+        (68, "Plan Bonus", "350,000", "999"),
+        (98, "Total Credit eligible for MDRT", "398,944", ""),
+        (160, "Remaining", "113,856", "200,000"),
+    ]:
+        doc.text(x, 20, title)
+        doc.text(x, 30, tim)
+        doc.text(x, 40, amy)
+    data = upload(client, bytes(doc.output()), "progress.pdf", "mdrt").json()
+    assert [(c["username"], c["amount"]) for c in data["changes"]] == [("Tim", "398944.00")]
+    assert confirm(client, data["token"]).status_code == 200
+    assert balances(connect)["Tim", "MDRT_2027"] == 398944
+
+
 def test_stale_preview_expiry_and_atomic_rollback(workspace):
     client, connect, _ = workspace
     csv = "Agent Name,Monthly Completion\nAmy,50\nTim,90"

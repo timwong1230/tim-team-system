@@ -137,7 +137,7 @@ export default function Reports() {
           </div>
           <p className="sub">{daily
             ? "讀取 MTD_Comp_FYC（已完成），唔計 MTD_Sub_FYC（已提交）。"
-            : "只讀取 Total Credit eligible for MDRT，更新排行榜暫時進度。"}</p>
+            : "只讀取 Total Credit eligible for MDRT，更新排行榜暫時進度。PDF 欄位未對齊可能會略過部分行，請核對人數及金額。"}</p>
           {daily && <label>報告無月份時使用
             <input type="month" value={month} disabled={busy} min="2000-01" max="2099-12"
               onChange={e => { reset(); setMonth(e.target.value); }}/>
@@ -162,7 +162,8 @@ export default function Reports() {
           {preview.token ? <>
             <div className={s.list}>
               {preview.changes.map(row => <div className={s.row} key={`${row.username}:${row.month}`}>
-                <div><strong>{row.username}</strong><p className="sub">{period(row.month)}</p></div>
+                <div><strong>{row.username}</strong>{row.code && <span className="sub"> · {row.code}</span>}
+                  <p className="sub">{period(row.month)}</p></div>
                 <div className={s.amount}>
                   <p className="sub">{row.previous === null ? "新增" : `原有 $${money.format(Number(row.previous))}`}</p>
                   <strong>${money.format(Number(row.amount))}</strong>
