@@ -101,13 +101,13 @@ def inject_pwa_head() -> None:
   }}
 
   upsertMeta('name', 'viewport',
-    'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no');
+    'width=device-width, initial-scale=1, viewport-fit=cover');
   upsertMeta('name', 'apple-mobile-web-app-capable', 'yes');
   upsertMeta('name', 'mobile-web-app-capable', 'yes');
   upsertMeta('name', 'apple-mobile-web-app-status-bar-style', 'black-translucent');
   upsertMeta('name', 'apple-mobile-web-app-title', P.brand);
   upsertMeta('name', 'application-name', P.brand);
-  upsertMeta('name', 'theme-color', '#F3F1EB', '(prefers-color-scheme: light)');
+  upsertMeta('name', 'theme-color', '#F4F7FB', '(prefers-color-scheme: light)');
   upsertMeta('name', 'theme-color', '#0F1419', '(prefers-color-scheme: dark)');
   upsertMeta('name', 'theme-color', '#0F1419');
   upsertMeta('property', 'og:title', P.brand);
@@ -160,6 +160,23 @@ def render_install_guide(*, compact: bool = False) -> None:
         st.info(f"加好之後喺主畫面撳圖示就可以快啲開 {brand_name}。")
 
 
+_NAV_ICONS = {
+    "🏠": "home", "🧠": "auto_awesome", "📊": "dashboard", "🔄": "sync",
+    "📋": "contacts", "📝": "edit_calendar", "🏅": "leaderboard",
+    "🎁": "redeem", "📁": "folder_open", "🧰": "work_outline",
+    "🎯": "group_add", "👥": "manage_accounts", "🩺": "monitor_heart", "👤": "settings",
+}
+
+
+def nav_title(label: str) -> str:
+    icon, _, title = label.partition(" ")
+    return title if icon in _NAV_ICONS else label
+
+
+def nav_icon(label: str) -> str:
+    return f":material/{_NAV_ICONS.get(label.partition(' ')[0], 'apps')}:"
+
+
 def _bump_phone_nav_popover() -> int:
     """Remount popover with a new key so it starts closed after a pick."""
     n = int(st.session_state.get("phone_top_nav_pop_nonce") or 0) + 1
@@ -200,13 +217,13 @@ def mobile_top_nav(menu_items: list[str], current: str | None = None) -> str:
     # Popover trigger is a real button (no text input → no iOS keyboard/copy).
     # Key includes nonce so a pick remounts the popover in the closed state.
     with st.popover(
-        current_label,
+        nav_title(current_label), icon=":material/menu:",
         use_container_width=True,
         key=f"phone_top_nav_pop_{pop_nonce}",
     ):
         for i, item in enumerate(valid):
             if st.button(
-                item,
+                nav_title(item), icon=nav_icon(item),
                 key=f"phone_top_nav_btn_{pop_nonce}_{i}",
                 use_container_width=True,
                 type="primary" if item == current_label else "secondary",

@@ -1,0 +1,286 @@
+/* M+2 workspace. Art, icons and typography don't depend on a third-party CDN. */
+:root {
+  --ink: #152b46;
+  --muted: #586b81;
+  --line: #dde4ed;
+  --surface: #fff;
+  --bg: #f4f7fb;
+  --tint: #eff4fa;
+  --gold: #eabc63;
+  --gold-deep: #885a13;
+  --gold-soft: #fff5df;
+  --ok: #087968;
+  --focus: #3673bf;
+  --shadow: 0 3px 9px rgba(22,47,79,.035);
+  --harbour: url("data:image/svg+xml;base64,HARBOUR_SVG");
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #E8EAED;
+    --muted: #acbdce;
+    --line: #334255;
+    --surface: #192533;
+    --bg: #0F1419;
+    --tint: #23354a;
+    --gold-deep: #ffd98b;
+    --gold-soft: #433621;
+    --ok: #6ed6bc;
+    --focus: #93bff5;
+  }
+  .stRadio label, .stCheckbox label, [data-testid="stWidgetLabel"],
+  [data-testid="stCaptionContainer"], [data-baseweb="tab"], [data-testid="stMarkdownContainer"],
+  [data-testid="stExpander"] summary, [data-testid="stMetric"] { color: var(--ink); }
+  [data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"],
+  [data-testid="stPopoverBody"], [data-baseweb="menu"], [role="listbox"] {
+    background: var(--surface) !important;
+    color: var(--ink) !important;
+  }
+  button [data-testid="stMarkdownContainer"] { color: inherit; }
+  .stApp :is([data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"],
+             [data-testid="stNumberInputContainer"], [data-testid="stDateInput"] [role="group"]) {
+    background: #121820; border-color: var(--line); color: var(--ink);
+  }
+  .stApp :is([data-testid="stTextInputIcon"], [data-testid="stTextInputRootElement"] button,
+             [data-testid="stSidebar"] button, [data-testid="stHeader"] button) { color: var(--muted); }
+}
+.stApp, [data-testid="stAppViewContainer"] {
+  background: var(--bg) !important;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Microsoft JhengHei", sans-serif;
+}
+[data-testid="stHeader"] { background: transparent !important; }
+.stMain .block-container { max-width: 1280px; padding: 3.75rem clamp(1.5rem, 4vw, 4rem) 5rem; }
+.stApp :is(h1,h2,h3,h4,h5) {
+  color: var(--ink);
+  line-height: 1.32;
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: -.015em;
+  padding: .25rem 0;
+}
+.stApp h2 { font-size: 1.75rem; }
+.stApp h3 { font-size: 1.25rem; padding-top: .8rem; }
+.stApp h4 { font-size: 1.05rem; }
+.stApp [data-testid="stCaptionContainer"] { opacity: 1; }
+.stApp [data-testid="stCaptionContainer"] p { color: var(--muted); }
+.stApp :is(.stButton, .stFormSubmitButton) > button, .stApp [data-testid="stPopover"] > button {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--line);
+  min-height: 42px;
+  border-radius: 10px;
+  padding: 8px 15px;
+  transition: background-color .15s, border-color .15s;
+}
+.stApp :is(.stButton, .stFormSubmitButton) > button:hover {
+  background: var(--tint);
+  border-color: var(--focus);
+}
+.stApp :is(.stButton, .stFormSubmitButton) > button[kind^="primary"] {
+  color: white;
+  background: #173a62;
+  border-color: #173a62;
+}
+.stApp :is(.stButton, .stFormSubmitButton) > button[kind^="primary"]:hover { background: #215486; }
+.stApp button p { font-size: .94rem; font-weight: 550; }
+.stApp button:focus-visible { outline: 3px solid var(--focus) !important; outline-offset: 2px; }
+.stApp [data-testid="stExpander"] details, .stApp [data-testid="stForm"],
+.tt-score, .tt-team, .tt-totals, [class*="st-key-task_home_"] {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  box-shadow: var(--shadow);
+}
+.stApp [data-testid="stExpander"] summary { min-height: 46px; padding-inline: 14px; }
+.stApp [data-testid="stExpander"] summary:hover { color: var(--focus); }
+.stApp :is(.st-key-pl_as_expander,.st-key-pl_ar_expander) details {
+  border-color: var(--focus);
+}
+.stApp :is(.st-key-pl_as_expander,.st-key-pl_ar_expander) summary {
+  background: var(--tint); color: var(--ink); font-weight: 600; border-radius: 14px;
+}
+.stApp [data-testid="stForm"] { padding: clamp(1rem, 2vw, 1.6rem); }
+.stApp :is([data-testid="stTextInputRootElement"],[data-baseweb="input"],[data-baseweb="textarea"],[data-baseweb="select"] > div) {
+  border-color: var(--line);
+  border-radius: 9px;
+  min-height: 44px;
+}
+.stApp :is([data-testid="stTextInputRootElement"],[data-baseweb="input"],[data-baseweb="textarea"],[data-baseweb="select"] > div):focus-within {
+  border-color: var(--focus);
+}
+.stApp [data-baseweb="tab"] { padding-inline: .45rem; }
+.stApp [data-baseweb="tab"][aria-selected="true"] { color: var(--focus); }
+.stApp [data-baseweb="tab-highlight"] { background: var(--focus); }
+
+/* Sidebar and phone page switcher */
+.stApp [data-testid="stSidebar"] { background: var(--surface); border-right: 1px solid var(--line); color: var(--ink); }
+[data-testid="stSidebarContent"] { padding-inline: 0; }
+[data-testid="stSidebarHeader"] { height: 2.8rem; min-height: 2.8rem; }
+[data-testid="stSidebarUserContent"] { padding: 0 1.25rem 1.25rem; }
+[data-testid="stSidebarUserContent"] > [data-testid="stVerticalBlock"] { gap: .35rem; }
+.tt-side-brand, .tt-profile { display: flex; align-items: center; gap: 12px; color: var(--ink); }
+.tt-side-brand { margin: 0 10px 22px; }
+.tt-side-brand b { font: 800 31px/1 Arial,sans-serif; letter-spacing: -.06em; }
+.tt-side-brand span { color: #d39a35; }
+.tt-wordmark { font-size: 12px; letter-spacing: .18em; font-weight: 700; }
+.tt-side-brand .tt-wordmark { padding-left: 14px; border-left: 1px solid var(--line); }
+.tt-profile { background: var(--bg); border-radius: 12px; padding: 12px; }
+.tt-profile strong { overflow-wrap: anywhere; }
+.tt-profile small { margin-left: auto; font-size: 13px; color: var(--muted); }
+.tt-avatar {
+  height: 34px; width: 34px; flex-shrink: 0; display: grid; place-items: center;
+  color: #f4cf87; background: #142f51; border-radius: 50%; font-weight: 650; overflow: hidden;
+}
+.tt-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.tt-side-nav-label { font-size: 12px; color: var(--muted); padding: 18px 14px 7px; letter-spacing: .12em; }
+.stApp [data-testid="stSidebar"] .stButton > button {
+  justify-content: flex-start; border: 1px solid transparent; min-height: 40px;
+  padding: 7px 13px; gap: .8rem; background: transparent; color: var(--ink);
+}
+.stApp [data-testid="stSidebar"] .stButton > button:hover { background: var(--tint); }
+.stApp [data-testid="stSidebar"] .stButton button > div { justify-content: flex-start; text-align: left; }
+.stApp [data-testid="stSidebar"] .stButton button > div > span { gap: 13px; }
+.stApp [data-testid="stSidebar"] .stButton button [data-testid="stIconMaterial"] { font-size: 20px; }
+.stApp [data-testid="stSidebar"] .stButton > button[kind="primary"] {
+  color: var(--gold-deep); background: var(--gold-soft); border-color: #d9ae5e66;
+}
+.stApp [data-testid="stSidebar"] .stButton > button[kind="primary"] p { font-weight: 700; }
+.tt-connection { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding: 16px 12px 6px; }
+.tt-connection::before {
+  content: ""; width: 7px; height: 7px; background: currentColor; border-radius: 50%;
+  display: inline-block; margin: 0 8px 1px 0;
+}
+.tt-connection[data-status="ok"]::before { background: var(--ok); }
+.tt-connection[data-status="degraded"]::before { background: #da8434; }
+.stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 25; background: var(--bg);
+  padding-block: 6px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.st-key-tt-mobile-nav button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* Login */
+.stMain .block-container:has(.st-key-login_shell) { max-width: 1020px; padding-top: max(4rem, calc(50svh - 259px)); }
+.stApp .st-key-login_shell {
+  position: relative; background: var(--surface); border-radius: 24px; overflow: hidden;
+  box-shadow: 0 24px 75px #13284619, 0 2px 9px #1328460a;
+}
+.st-key-login_shell > [data-testid="stElementContainer"]:has(.tt-login-art) { position: static; }
+.tt-login-art {
+  position: absolute; inset: 0 50% 0 0; color: #e7f0ff; padding: 48px 40px;
+  background: linear-gradient(#102745 0%, #102745 32%, transparent 65%), var(--harbour) right bottom / auto 64% no-repeat, #102745;
+  letter-spacing: .16em; font-size: 1.05rem;
+}
+.tt-login-art .tt-wordmark, .tt-login-art h1 span { color: #f6d18d; }
+.stApp .tt-login-art h1 {
+  font: 700 72px/1 Arial,sans-serif; letter-spacing: -.06em; color: white; padding: 40px 0 12px; margin: 0;
+}
+.stApp .st-key-login_fields { width: 50%; margin-left: auto; padding: 52px clamp(24px,4vw,58px); }
+.st-key-login_fields [data-testid="stForm"] { box-shadow: none; border: none; padding: 12px 0 0; }
+.st-key-login_fields [data-testid="stFormSubmitButton"] button { margin-top: 8px; min-height: 46px; }
+.st-key-login_fields h2 { padding: 0; }
+
+/* Today's workspace */
+.stApp .st-key-home_banner {
+  border-radius: 20px; padding: 30px 34px; color: #fff; overflow: hidden;
+  background: var(--harbour) right bottom / auto 100% no-repeat, #102745;
+  container-type: inline-size;
+}
+.tt-day { color: #f6d18d; font-weight: 600; font-size: .88rem; letter-spacing: .08em; }
+.stApp .st-key-home_banner h1 { font-size: 2.15rem; color: white; padding: 10px 0 5px; margin: 0; overflow-wrap: anywhere; }
+.tt-sub { color: #e0ebfa; font-size: .96rem; margin-bottom: 6px; }
+.stApp .st-key-home_banner .stButton > button {
+  color: #fff; background: #193658e6; border: 1px solid #c0d3eb55; min-height: 42px;
+}
+.stApp .st-key-home_banner .stButton > button:hover { background: #315781; }
+.stApp .st-key-home_banner .stButton > button[kind="primary"] { background: #f4cc81; color: #122947; }
+.stApp .st-key-home_banner .stButton > button[kind="primary"]:hover { background: #ffe0a6; }
+.stApp [class*="st-key-task_home_"] { padding: 17px 20px; gap: .85rem; }
+.tt-task, .tt-row { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
+.tt-task strong { font-size: 1.12rem; overflow-wrap: anywhere; }
+.tt-task small { color: var(--muted); font-size: .82rem; display: inline-block; margin-left: .75rem; }
+.tt-due { padding: 4px 10px; border-radius: 20px; font-size: .79rem; font-weight: 600; flex-shrink: 0; }
+.late { background: #fceae7; color: #a4332a; }
+.today { background: var(--gold-soft); color: var(--gold-deep); }
+.soon { background: #e4f5f1; color: #116b5e; }
+.tt-action { font-size: .97rem; padding-top: 6px; overflow-wrap: anywhere; }
+.stApp [class*="st-key-task_home_"] .stButton > button {
+  padding: 6px 11px; min-height: 35px; background: var(--tint); color: var(--ink); border: 1px solid transparent;
+}
+.stApp [class*="st-key-task_home_"] .stButton > button:hover { border-color: var(--focus); }
+.stApp [class*="st-key-task_home_"] .stButton > button p { font-size: .86rem; }
+.stApp [class*="st-key-task_home_"] [class*="_done_"] button { color: var(--ok); }
+.tt-score, .tt-team, .tt-totals { padding: 22px; font-variant-numeric: tabular-nums; container-type: inline-size; }
+.tt-pair, .tt-team, .tt-totals {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 10px;
+  font-size: .84rem; color: var(--muted);
+}
+.tt-pair b, .tt-team b, .tt-totals b {
+  display: block; font-size: clamp(1.05rem, 7cqi, 1.65rem); letter-spacing: -.035em;
+  font-weight: 700; color: var(--ink); margin-top: 3px;
+}
+.tt-mdrt { display: flex; align-items: center; gap: 18px; margin: 20px 0 0; border-block: 1px solid var(--line); padding: 22px 0; }
+.tt-ring {
+  flex: none; display: grid; place-items: center; width: clamp(68px,26cqi,94px); aspect-ratio: 1;
+  border-radius: 50%; background: conic-gradient(#daa449 var(--pct),var(--tint) 0);
+}
+.tt-ring b { border-radius: 50%; width: 82%; aspect-ratio: 1; display: grid; place-items: center; background: var(--surface); font-size: 1.15rem; }
+.tt-score small, .tt-score em { display: block; color: var(--muted); font-size: .85rem; margin-top: 4px; }
+.tt-score em { color: var(--gold-deep); font-style: normal; font-weight: 600; }
+.tt-row { margin-top: 20px; }
+.tt-row b { color: var(--ok); font-size: .95rem; }
+.tt-steps { display: flex; gap: 5px; margin: 10px 0 6px; }
+.tt-steps i { flex: 1; height: 7px; border-radius: 5px; background: var(--tint); }
+.tt-steps .complete { background: #1e9989; }
+.tt-totals { grid-template-columns: 1fr 1fr auto; align-items: center; }
+.tt-totals div:last-child { color: var(--gold-deep); background: var(--gold-soft); padding: 8px 12px; border-radius: 8px; }
+
+/* Stack just the agenda and scorecard when an open sidebar leaves too little room. */
+.stMain .block-container:has(.st-key-home_banner) { container-type: inline-size; }
+@container (max-width: 690px) {
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is(.tt-score, .tt-team)) > [data-testid="stColumn"] {
+    flex: 1 1 100%; width: 100%;
+  }
+}
+@media (max-width: 1120px) {
+  .stApp .st-key-home_banner { padding: 24px; background-image: linear-gradient(90deg,#102745 23%,transparent 75%), var(--harbour); background-size: cover, auto 100%; }
+  .tt-task small { display: block; margin: 3px 0 0; }
+  .tt-score, .tt-team, .tt-totals { padding: 16px; }
+}
+@media (max-width: 900px) {
+  .stMain .block-container { padding: 3.25rem 1rem 5rem; }
+  .stApp .stButton > button { min-height: 44px; }
+  .stApp :is(input, textarea) { font-size: 16px; }
+  .stApp h2 { font-size: 1.55rem; }
+  .stApp h3 { font-size: 1.15rem; }
+  .tt-totals { grid-template-columns: 1fr 1fr; }
+  .tt-totals div:last-child { grid-column: span 2; }
+}
+@media (max-width: 720px) {
+  .stMain .block-container:has(.st-key-tt-mobile-nav) { padding-top: 0; }
+  .stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
+    padding-left: 44px; z-index: 999995;
+  }
+  .stApp .st-key-tt-mobile-nav button { min-height: 44px; }
+  .stMain .block-container:has(.st-key-login_shell) { max-width: 490px; padding-top: 2rem; }
+  .tt-login-art { position: relative; inset: auto; padding: 25px; background: linear-gradient(90deg,#102745 5%, transparent 95%),var(--harbour) right bottom/auto 100% no-repeat,#102745; font-size: .84rem; }
+  .stApp .tt-login-art h1 { font-size: 44px; padding: 24px 0 6px; }
+  .stApp .st-key-login_fields { width: 100%; padding: 26px 22px; }
+  .stApp .st-key-home_banner {
+    padding: 21px 16px 16px; border-radius: 16px;
+    background: linear-gradient(90deg,#102745 0%,transparent 85%), linear-gradient(0deg,#102745 25%, transparent 62%),
+                var(--harbour) right top/auto 74% no-repeat, #102745;
+  }
+  .stApp .st-key-home_banner h1 { font-size: 1.7rem; padding-block: 10px 30px; }
+  .tt-sub { font-size: .84rem; }
+  .tt-day { font-size: .76rem; }
+  .stApp [class*="st-key-task_home_"] { padding: 15px; }
+  .stApp :is(.st-key-home_banner,[class*="st-key-task_home_"]) .stButton > button {
+    min-height: 44px; padding: 6px 9px; gap: 4px;
+  }
+  .stApp .st-key-home_banner .stButton > button p { font-size: .85rem; }
+  .tt-due { padding: 4px 8px; font-size: .75rem; }
+}
+@media (max-width: 388px) {
+  .stApp :is(.st-key-home_banner,[class*="st-key-task_home_"]) .stButton [data-testid="stIconMaterial"] { display: none; }
+}

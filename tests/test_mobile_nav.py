@@ -139,7 +139,7 @@ def test_app_uses_go_menu_on_home_buttons():
 
 def test_phone_top_nav_blocks_text_selection():
     """iPhone must not treat the top menu as copyable / editable text."""
-    styles = (_ROOT / "tt_core" / "styles.py").read_text(encoding="utf-8")
+    from tt_core.styles import CUSTOM_CSS as styles
     assert "tt-mobile-nav" in styles
     assert "-webkit-user-select: none" in styles
     assert "-webkit-touch-callout: none" in styles
@@ -182,7 +182,8 @@ def test_phone_top_nav_closes_popover_after_pick(monkeypatch):
         @staticmethod
         def button(label, **kwargs):
             # Simulate tapping 準客戶名單 once
-            if label == "📋 準客戶名單" and clicks["n"] == 0:
+            if label == "準客戶名單" and clicks["n"] == 0:
+                assert kwargs["icon"] == ":material/contacts:"
                 return True
             return False
 
