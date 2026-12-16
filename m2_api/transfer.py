@@ -324,11 +324,17 @@ def connect():
 
 
 def apply(snapshot):
+    with connect() as conn:
+        insert_snapshot(conn, snapshot)
+
+
+def insert_snapshot(conn, snapshot):
+    """Use the caller's transaction, including for atomic staging setup."""
     from psycopg import sql
 
     tables = snapshot.tables()
     names = [*tables, "m2_sessions", "m2_operations"]
-    with connect() as conn, conn.cursor() as cur:
+    with conn.cursor() as cur:
         # Fail closed if a policy could hide existing rows from the importer.
         cur.execute("SET LOCAL row_security = off")
         cur.execute(sql.SQL("LOCK TABLE {} IN EXCLUSIVE MODE NOWAIT").format(
