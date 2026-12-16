@@ -51,4 +51,4 @@ def test_staging_restarts_preserve_work_and_rotate_password():
         assert conn.execute("SELECT count(*) FROM m2_sessions").fetchone() == (0,)
         assert conn.execute("SELECT coverage FROM m2_cases WHERE case_id='demo-1'").fetchone() == ("demo change",)
         assert all(verify_password(h, new) for h, in conn.execute("SELECT password_hash FROM m2_users WHERE NOT demo_created"))
-        assert conn.execute("SELECT enabled FROM m2_users WHERE demo_created").fetchone() == (False,)
+        assert conn.execute("SELECT active FROM m2_users WHERE demo_created").fetchone() == (False,)
