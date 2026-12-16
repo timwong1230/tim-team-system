@@ -124,7 +124,7 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
   function navItem(key: MenuKey) {
     const [label, Icon] = menu[key];
     return <button key={key} onClick={() => navigate(key)} aria-current={active === key || parent === key ? "page" : undefined}
-      className={`navItem ${key}`}>
+      className={key === "checkin" ? "navItem checkin" : "navItem"}>
       <Icon size={20} strokeWidth={1.85}/><span>{label}</span>
       {key === "home" && data && <small>{data.cases.filter(c => c.status === "open" && c.next_date && c.next_date <= data.overview.today).length}</small>}
     </button>;

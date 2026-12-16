@@ -10,7 +10,7 @@ import type { Navigate } from "./page";
 
 export const menu = {
   home: ["我的主頁", House], list: ["客戶中心", UserRound], checkin: ["打卡", Plus], coach: ["AI Tim", Sparkles],
-  prospects: ["準客戶名單", ClipboardList], dashboard: ["團隊 Dashboard", LayoutDashboard],
+  prospects: ["準客戶名單", ClipboardList], dashboard: ["團隊業績", LayoutDashboard],
   ranking: ["龍虎榜", Trophy], sales: ["銷售進度", ChartNoAxesCombined], plan: ["MDRT 試算", Target],
   tools: ["客戶工具", BriefcaseBusiness], resources: ["業務資源", FolderOpen],
   proposals: ["計劃書", FileText, "揀選產品、整理建議及製作 PDF"],

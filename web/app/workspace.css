@@ -77,7 +77,7 @@ label input { font-weight:400; font-size:16px }
 .rail .navItem[aria-current] small { background:#ffce8024 }
 .identity { margin-top:auto; display:flex; gap:11px; align-items:center; border-top:1px solid #aabbcc38; padding:18px 8px 0 }
 .profileLink { min-width:0; overflow-wrap:anywhere; text-align:left; gap:10px }
-.identity small { display:block; color:#adc1da; font-size:12px }
+.identity small { display:block; color:#adc1da; font-size:12px; white-space:nowrap }
 .identity > button:last-child,.sheet .between button { margin-left:auto; width:40px; height:44px; flex:none }
 .initial { display:grid; flex:none; place-items:center; width:41px; height:41px; border-radius:50%; font-weight:650;
   background:var(--tint); color:var(--navy) }
