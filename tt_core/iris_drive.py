@@ -253,14 +253,21 @@ def last_synced_file_id() -> str:
     return last_daily_synced_file_id()
 
 
+@st.cache_data(ttl=90, show_spinner=False, max_entries=16)
+def _banner_file(folder_id: str) -> dict[str, Any] | None:
+    """Cache just the background indicator. The sync screen still lists live files."""
+    return newest_file(folder_id)
+
+
 def has_new_inbox_file() -> dict[str, Any] | None:
     """Return newest unread file from either inbox (prefers daily)."""
-    daily = newest_file(get_daily_folder_id() or None)
+    folder = get_daily_folder_id()
+    daily = _banner_file(folder) if folder else None
     if daily and daily.get("id") and daily["id"] != last_daily_synced_file_id():
         return {**daily, "report_kind": "daily"}
     mdrt_folder = get_mdrt_folder_id()
     if mdrt_folder:
-        mdrt = newest_file(mdrt_folder)
+        mdrt = _banner_file(mdrt_folder)
         if mdrt and mdrt.get("id") and mdrt["id"] != last_mdrt_synced_file_id():
             return {**mdrt, "report_kind": "mdrt"}
     return None

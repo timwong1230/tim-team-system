@@ -16,9 +16,6 @@ def page_prospect_list():
             fyc_breakdown,
             rate_for,
         )
-        import importlib
-
-        importlib.reload(pr)
     except Exception as e:
         st.error(f"準客戶名單未能載入：{e}。請 Reboot 後再試。")
         return
@@ -26,17 +23,12 @@ def page_prospect_list():
     user = st.session_state["user"]
     leader = st.session_state.get("role") == "Leader"
 
-    st.markdown("## 📋 準客戶名單")
-    st.caption(
-        "熱賣產品跟 Client List Excel；「其他」可手動入非熱賣產品。"
-        f" YTD FYC ≥ ${QSB_THRESHOLD:,.0f} 之後，危疾／5年供 Saving／扣稅年金自動 Extra 10% FYC。"
-        " Fact find 15 條照 keep。"
-        + (" Leader 可揀同事檢視全隊。" if leader else "")
-    )
+    st.markdown("## 準客戶名單")
+    filters = st.columns([1, 1, 2] if leader else [1, 3])
 
     year_opts = pr.year_options()
     cy = pr.current_year()
-    year = st.selectbox(
+    year = filters[0].selectbox(
         "年份",
         options=year_opts,
         index=year_opts.index(cy) if cy in year_opts else 0,
@@ -47,7 +39,7 @@ def page_prospect_list():
     if leader:
         users_df = get_team_users()
         names = sorted(users_df["username"].astype(str).tolist()) if not users_df.empty else [user]
-        pick = st.selectbox(
+        pick = filters[1].selectbox(
             "睇邊位同事？",
             options=["（我自己）"] + [n for n in names if n != user],
             key="pl_owner",
@@ -56,28 +48,27 @@ def page_prospect_list():
         if view_user != user:
             st.info(f"而家睇緊 **{view_user}** 嘅準客戶名單")
 
+    query = filters[-1].text_input(
+        "搜尋姓名", placeholder="輸入姓名，跨季度搜尋", icon=":material/search:",
+        key=f"pl_search_{view_user}_{year}",
+    ).strip()
+
     qsb = pr.qsb_status(view_user)
     ytd_fyc = float(qsb["ytd_fyc"])
-    if qsb["active"]:
-        st.success(
-            f"**{view_user}** YTD FYC **${ytd_fyc:,.0f}** ≥ ${QSB_THRESHOLD:,.0f} — "
-            "**Extra 10 已開**：危疾／盈聚天下II 5pay／扣稅年金 FYC **×1.1**"
-        )
-    else:
-        remain = max(QSB_THRESHOLD - ytd_fyc, 0)
-        st.warning(
-            f"**{view_user}** YTD FYC **${ytd_fyc:,.0f}** · "
-            f"尚欠 ${remain:,.0f} 先至開 Extra 10% "
-            "（危疾／5年供 Saving／扣稅年金）"
-        )
-
     all_rows = pr.get_prospects(username=view_user, year=int(year))
-    tab_sales, tab_recruit = st.tabs(["📝 簽單 List", "🤝 招募 List"])
+    tab_sales, tab_recruit = st.tabs(["簽單名單", "招募名單"])
     can_edit = view_user == user
+
+    def _matches(rows):
+        if not query:
+            return rows
+        hits = rows[rows["name"].astype(str).str.contains(query, case=False, regex=False)]
+        st.caption(f"符合搜尋：{len(hits)} 位 · 全年統計不受篩選影響")
+        return hits
 
     def _render_hot_products(key_prefix: str, defaults: dict | None = None):
         defaults = defaults or {}
-        st.markdown("##### 🔥 熱賣產品（年繳保費）")
+        st.markdown("##### 熱賣產品（年繳保費）")
         for group in PRODUCT_GROUPS:
             items = [p for p in PRODUCT_CATALOG if p["group"] == group]
             qsb_note = " · Extra 10" if qsb["active"] and any(p.get("qsb") for p in items) else ""
@@ -102,7 +93,7 @@ def page_prospect_list():
                     )
 
     def _render_other_inputs(key_prefix: str, defaults: list | None = None):
-        st.markdown("##### ➕ 其他產品（手動）")
+        st.markdown("##### 其他產品（手動）")
         st.caption("非熱賣產品：填名稱、年繳保費、Year-1 佣金%（例如 25 或 0.25）。")
         defaults = list(defaults or [])
         while len(defaults) < 3:
@@ -168,22 +159,78 @@ def page_prospect_list():
     def _request_clear_add_sales_form() -> None:
         """After successful add: blank the form (new widget gen) and keep panel open."""
         st.session_state["pl_as_gen"] = int(st.session_state.get("pl_as_gen", 0)) + 1
-        st.session_state["pl_as_expander"] = True
+
+    @st.fragment
+    def _render_add_sales(as_prefix):
+        st.caption("新增成功後會自動清空欄位，表格會維持打開方便連續輸入。")
+        aq = st.selectbox(
+            "季度",
+            [1, 2, 3, 4],
+            format_func=lambda q: f"Q{q}",
+            key="pl_as_q",  # preserve quarter across clears
+        )
+        an = st.text_input("姓名", key=f"{as_prefix}_name")
+        _render_hot_products(as_prefix)
+        _render_other_inputs(as_prefix)
+        live_hot = _read_hot(as_prefix)
+        live_other = _read_others(as_prefix)
+        live_fyc = calc_fyc(live_hot, others=live_other, ytd_fyc=ytd_fyc)
+        st.info(
+            f"預計 FYC：**${live_fyc:,.2f}**"
+            + ("（已套用 Extra 10%）" if qsb["active"] else "")
+        )
+        for row in fyc_breakdown(live_hot, others=live_other, ytd_fyc=ytd_fyc):
+            tag = " ·Extra 10" if row["qsb"] else ""
+            st.caption(
+                f"{row['label']}: ${row['premium']:,.0f} × {row['eff_rate']*100:g}% "
+                f"= ${row['fyc']:,.2f}{tag}"
+            )
+        ff_key = f"{as_prefix}_ff"
+        if ff_key not in st.session_state:
+            st.session_state[ff_key] = pr.factfind_template()
+        aff = st.text_area(
+            "Fact find（15 條）",
+            height=220,
+            key=ff_key,
+        )
+        if st.button("新增", type="primary", use_container_width=True, key=f"{as_prefix}_submit"):
+            try:
+                premiums = _read_hot(as_prefix)
+                others = _read_others(as_prefix)
+                name_val = str(st.session_state.get(f"{as_prefix}_name") or an or "").strip()
+                if not name_val:
+                    st.error("請填寫姓名")
+                elif not premiums and not others:
+                    st.error("請至少填一個熱賣產品保費，或一項「其他」產品")
+                else:
+                    pr.add_sales_prospect(
+                        user,
+                        year=int(year),
+                        quarter=int(aq),
+                        name=name_val,
+                        premiums=premiums,
+                        others=others,
+                        ytd_fyc=ytd_fyc,
+                        factfind=aff,
+                    )
+                    st.toast(
+                        f"已加入 {name_val} · FYC "
+                        f"${calc_fyc(premiums, others=others, ytd_fyc=ytd_fyc):,.2f}",
+                        icon="✅",
+                    )
+                    _request_clear_add_sales_form()
+                    st.rerun()
+            except Exception as e:
+                st.error(str(e))
 
     with tab_sales:
         sales = all_rows[all_rows["list_type"] == pr.LIST_SALES] if not all_rows.empty else all_rows
         year_total = pr.year_fyc_total(sales, int(year))
-        st.markdown(
-            f"""
-            <div style="border:1px solid #E2C56A;border-radius:14px;padding:14px 16px;
-            background:linear-gradient(180deg,#FFFDF5,#FFFFFF);margin-bottom:12px;">
-              <div style="color:#6B7280;font-size:0.85rem;">{year} 年簽單 FYC 總數（名單內）</div>
-              <div style="font-family:Georgia,serif;font-size:1.7rem;font-weight:700;color:#1C2430;">
-                ${year_total:,.0f}
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        remain = max(QSB_THRESHOLD - ytd_fyc, 0)
+        extra = "Extra 10% 已開啟" if qsb["active"] else f"距離 Extra 10% 尚欠 ${remain:,.0f}"
+        st.html(
+            f'<div class="tt-totals"><div>{year} 名單 FYC · {len(sales)} 位<b>${year_total:,.0f}</b></div>'
+            f'<div>個人 YTD FYC<b>${ytd_fyc:,.0f}</b></div><div>{extra}</div></div>'
         )
 
         with st.expander("佣金表說明", expanded=False):
@@ -199,83 +246,29 @@ def page_prospect_list():
 
         if can_edit:
             # Keyed expander keeps open/closed across widget reruns (typing no longer collapses it).
-            if "pl_as_expander" not in st.session_state:
-                st.session_state["pl_as_expander"] = False
             as_prefix = _add_sales_prefix()
-            with st.expander(
+            add_panel = st.expander(
                 "＋ 新增準客戶（簽單）",
                 key="pl_as_expander",
                 on_change="rerun",
-            ):
-                st.caption("新增成功後會自動清空欄位，表格會維持打開方便連續輸入。")
-                aq = st.selectbox(
-                    "季度",
-                    [1, 2, 3, 4],
-                    format_func=lambda q: f"Q{q}",
-                    key="pl_as_q",  # preserve quarter across clears
-                )
-                an = st.text_input("Name", key=f"{as_prefix}_name")
-                _render_hot_products(as_prefix)
-                _render_other_inputs(as_prefix)
-                live_hot = _read_hot(as_prefix)
-                live_other = _read_others(as_prefix)
-                live_fyc = calc_fyc(live_hot, others=live_other, ytd_fyc=ytd_fyc)
-                st.info(
-                    f"預計 FYC：**${live_fyc:,.2f}**"
-                    + ("（已套用 Extra 10%）" if qsb["active"] else "")
-                )
-                for row in fyc_breakdown(live_hot, others=live_other, ytd_fyc=ytd_fyc):
-                    tag = " ·Extra 10" if row["qsb"] else ""
-                    st.caption(
-                        f"{row['label']}: ${row['premium']:,.0f} × {row['eff_rate']*100:g}% "
-                        f"= ${row['fyc']:,.2f}{tag}"
-                    )
-                ff_key = f"{as_prefix}_ff"
-                if ff_key not in st.session_state:
-                    st.session_state[ff_key] = pr.factfind_template()
-                aff = st.text_area(
-                    "Fact find（15 條）",
-                    height=220,
-                    key=ff_key,
-                )
-                if st.button("新增", type="primary", use_container_width=True, key=f"{as_prefix}_submit"):
-                    try:
-                        premiums = _read_hot(as_prefix)
-                        others = _read_others(as_prefix)
-                        name_val = str(st.session_state.get(f"{as_prefix}_name") or an or "").strip()
-                        if not name_val:
-                            st.error("必須填寫 Name")
-                        elif not premiums and not others:
-                            st.error("請至少填一個熱賣產品保費，或一項「其他」產品")
-                        else:
-                            pr.add_sales_prospect(
-                                user,
-                                year=int(year),
-                                quarter=int(aq),
-                                name=name_val,
-                                premiums=premiums,
-                                others=others,
-                                ytd_fyc=ytd_fyc,
-                                factfind=aff,
-                            )
-                            st.toast(
-                                f"已加入 {name_val} · FYC "
-                                f"${calc_fyc(premiums, others=others, ytd_fyc=ytd_fyc):,.2f}",
-                                icon="✅",
-                            )
-                            _request_clear_add_sales_form()
-                            st.rerun()
-                    except Exception as e:
-                        st.error(str(e))
+            )
+            if add_panel.open or f"{as_prefix}_name" in st.session_state:
+                with add_panel:
+                    _render_add_sales(as_prefix)
 
+        sales = _matches(sales)
         for q in pr.QUARTERS:
             qdf = sales[sales["quarter"] == q] if not sales.empty else sales
             q_total = float(qdf["fyc"].sum()) if not qdf.empty else 0.0
             n = len(qdf) if not qdf.empty else 0
-            with st.expander(
+            quarter = st.expander(
                 f"Q{q} · {n} 位 · FYC ${q_total:,.0f}",
-                expanded=(q == ((datetime.date.today().month - 1) // 3 + 1)),
-            ):
+                expanded=bool(query) or q == ((datetime.date.today().month - 1) // 3 + 1),
+                key=f"sales_quarter_{year}_{view_user}_{q}_{bool(query)}", on_change="rerun",
+            )
+            if not quarter.open:
+                continue
+            with quarter:
                 if qdf.empty:
                     st.caption("呢季未有準客戶。")
                     continue
@@ -288,12 +281,17 @@ def page_prospect_list():
                         if (premiums or others)
                         else float(row["fyc"])
                     )
-                    st.markdown(f"**{row['name']}** · FYC **${float(row['fyc']):,.2f}**")
+                    editor = st.expander(
+                        f"{row['name']}　·　FYC ${float(row['fyc']):,.2f}",
+                        key=f"sales_detail_{rid}", on_change="rerun",
+                    )
                     if prod_txt and prod_txt != "—":
                         st.caption(prod_txt)
                     if abs(live_now - float(row["fyc"])) > 0.5:
                         st.caption(f"依而家 Extra 10 重計：${live_now:,.2f}（撳下面可更新）")
-                    with st.expander("產品保費 / Fact find", expanded=False):
+                    if not editor.open:
+                        continue
+                    with editor:
                         if can_edit:
                             _render_hot_products(f"pl_ed_{rid}", premiums)
                             _render_other_inputs(f"pl_ed_{rid}", others)
@@ -369,7 +367,6 @@ def page_prospect_list():
                                         st.rerun()
                                     else:
                                         st.error("刪除失敗——未寫入雲端，請再試或撳「重新整理數據」。")
-                    st.divider()
 
     with tab_recruit:
         recruit = (
@@ -383,17 +380,14 @@ def page_prospect_list():
         )
 
         if can_edit:
-            if "pl_ar_expander" not in st.session_state:
-                st.session_state["pl_ar_expander"] = False
             with st.expander(
                 "＋ 新增準客戶（招募）",
                 key="pl_ar_expander",
-                on_change="rerun",
             ):
                 st.caption("新增成功後表格會維持打開，方便連續輸入。")
                 with st.form("pl_add_recruit", clear_on_submit=True):
                     aq = st.selectbox("季度", [1, 2, 3, 4], format_func=lambda q: f"Q{q}", key="pl_ar_q")
-                    an = st.text_input("Name", key="pl_ar_name")
+                    an = st.text_input("姓名", key="pl_ar_name")
                     ac = st.selectbox("類別", pr.RECRUIT_CATEGORIES, key="pl_ar_cat")
                     aff = st.text_area(
                         "Fact find（15 條）",
@@ -411,18 +405,18 @@ def page_prospect_list():
                                 category=ac,
                                 factfind=aff,
                             )
-                            st.session_state["pl_ar_expander"] = True
                             st.toast(f"已加入 {an}", icon="✅")
                             st.rerun()
                         except Exception as e:
                             st.error(str(e))
 
+        recruit = _matches(recruit)
         for q in pr.QUARTERS:
             qdf = recruit[recruit["quarter"] == q] if not recruit.empty else recruit
             n = len(qdf) if not qdf.empty else 0
             with st.expander(
                 f"Q{q} · {n} 位",
-                expanded=(q == ((datetime.date.today().month - 1) // 3 + 1)),
+                expanded=bool(query) or q == ((datetime.date.today().month - 1) // 3 + 1),
             ):
                 if qdf.empty:
                     st.caption("呢季未有準客戶。")
@@ -430,8 +424,10 @@ def page_prospect_list():
                 for _, row in qdf.iterrows():
                     rid = row["id"]
                     cat = row.get("recruit_category") or "—"
-                    st.markdown(f"**{row['name']}** · `{cat}`")
-                    with st.expander("Fact find 15 條", expanded=False):
+                    editor = st.expander(f"{row['name']}　·　{cat}", key=f"recruit_detail_{rid}", on_change="rerun")
+                    if not editor.open:
+                        continue
+                    with editor:
                         ff_val = st.text_area(
                             "Fact find",
                             value=str(row.get("factfind") or pr.factfind_template()),
@@ -475,4 +471,3 @@ def page_prospect_list():
                                         st.rerun()
                                     else:
                                         st.error("刪除失敗——未寫入雲端，請再試或撳「重新整理數據」。")
-                    st.divider()

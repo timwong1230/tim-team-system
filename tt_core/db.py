@@ -228,8 +228,33 @@ def read_data(sheet_name: str, *, force: bool = False) -> pd.DataFrame:
     return pd.DataFrame(columns=expected_cols)
 
 
+def warm_home_cache(*, leader: bool) -> None:
+    """Prime only cold home data in one request. Normal page reads handle misses."""
+    names = ["activities", "followups", "monthly_fyc", "iris_sync_log"]
+    if leader:
+        names.append("system_settings")
+    meta = cache_store.get_status()["sheets"]
+    cold = [name for name in names if (age := _cache_age(meta.get(name, {}))) is None
+            or age >= CACHE_TTL_SEC]
+    if not cold:
+        return
+    book = get_spreadsheet()
+    if not book:
+        return
+    try:
+        # Quoted worksheet names select the whole sheet, even with named ranges.
+        response = book.values_batch_get([f"'{name}'" for name in cold])
+        for name, result in zip(cold, response["valueRanges"], strict=True):
+            df = _values_to_df(result.get("values", []), name)
+            cache_store.save_sheet(name, df, source="sheets")
+        cache_store.touch_status(True, "home_ok")
+    except Exception:
+        # e.g. a missing worksheet: let read_data use its normal retry/stale path.
+        return
+
+
 def warm_cache(force: bool = False) -> dict:
-    """Prefetch core sheets into disk cache. Called once per session / on refresh."""
+    """Full refresh for the sidebar and the Leader health page."""
     results = {}
     started = time.time()
     budget = float(os.environ.get("TIM_TEAM_WARM_BUDGET_SEC", "45"))
@@ -482,9 +507,7 @@ def flush_pending_writes(*, force: bool = False, min_interval_sec: float = 30.0)
 def init_db_gs():
     """Light schema bootstrap once per process — do NOT block boot on full sheet pulls.
 
-    Full cache priming happens in ``warm_cache`` after login (with spinner).
-    Pulling every CORE_SHEET here used to freeze Cloud on a white spinner when
-    Google API stalled after reboot.
+    Only check headers here. ``warm_cache`` remains available for manual refresh.
     """
     started = time.time()
     budget = float(os.environ.get("TIM_TEAM_INIT_BUDGET_SEC", "35"))
@@ -526,16 +549,27 @@ def init_db_gs():
                     )
                     existing_l.add(u[0].lower())
 
+        book = get_spreadsheet()
+        if not book:
+            return False
+        # One metadata read + one header read instead of two calls per sheet.
+        sheets = {s.title: s for s in book.worksheets()}
+        names = [sn for sn in CORE_SHEETS if sn != "users" and sn in sheets]
+        headers_by_sheet = {}
+        if names:
+            ranges = book.values_batch_get([f"'{sn}'!1:1" for sn in names])
+            for sn, result in zip(names, ranges["valueRanges"], strict=True):
+                headers_by_sheet[sn] = (result.get("values") or [[]])[0]
         for sn in CORE_SHEETS:
             if time.time() - started > budget:
                 break
             if sn == "users":
                 continue
-            ws_tmp = get_sheet(sn)
+            ws_tmp = sheets.get(sn) or get_sheet(sn)
             if not ws_tmp:
                 continue
             try:
-                headers = ws_tmp.row_values(1)
+                headers = headers_by_sheet[sn] if sn in headers_by_sheet else ws_tmp.row_values(1)
                 if not headers:
                     ws_tmp.append_row(SHEET_SCHEMAS[sn], value_input_option="USER_ENTERED")
                 elif sn == "monthly_fyc":

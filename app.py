@@ -78,6 +78,7 @@ from tt_core.db import (
     read_data,
     run_query_gs,
     warm_cache,
+    warm_home_cache,
 )
 from tt_core.page_loader import load_pages
 
@@ -894,6 +895,7 @@ def _do_logout() -> None:
     st.session_state.pop("avatar", None)
     st.session_state.pop("_tt_last_active", None)
     st.session_state.pop("_pw_change_cleared", None)
+    st.session_state.pop("_warmed_at", None)
     st.session_state["_tt_logout_block"] = True
     try:
         from tt_core.auth_persist import clear_browser_session
@@ -1151,24 +1153,17 @@ except Exception:
 if st.session_state.get("_force_home_once"):
     _reset_nav_to_home()
 
-# Warm disk cache once per browser session so pages read locally (fast + offline-safe)
+# Defer reports, forms, the PDF knowledge base and other off-page data.
 try:
-    if not st.session_state.get("_warmed_at"):
-        try:
-            with st.spinner("正在載入團隊數據（首次會稍慢，之後會用快取）…"):
-                warm_cache(force=False)
-        except Exception:
-            st.session_state["_warmed_at"] = True
-
-    try:
-        check_notifications(st.session_state.get("user"))
-    except Exception:
-        pass
     is_leader = st.session_state.get("role") == "Leader"
     is_guest = is_guest_account(
         st.session_state.get("user") or "",
         st.session_state.get("role") or "",
     )
+    if not is_guest and not st.session_state.get("_warmed_at"):
+        with st.spinner("正在載入今日工作…"):
+            warm_home_cache(leader=is_leader)
+        st.session_state["_warmed_at"] = True
     try:
         conn = connection_banner_state()
     except Exception:
@@ -1390,6 +1385,9 @@ if _pending_n:
             else:
                 st.toast("已全部補寫到雲端", icon="✅")
                 st.rerun()
+
+if not is_guest:
+    check_notifications(st.session_state["user"])
 
 # Global Iris banner kept light — Admin home has the actionable CTA.
 if is_leader and "我的主頁" not in str(menu or ""):
