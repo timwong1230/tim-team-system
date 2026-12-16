@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS m2_fyc (
     amount numeric(16,2) NOT NULL,
     PRIMARY KEY (owner,month)
 );
+ALTER TABLE m2_fyc ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT '';
+ALTER TABLE m2_fyc ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS m2_operations (
     owner text NOT NULL REFERENCES m2_users,

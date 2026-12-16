@@ -385,17 +385,19 @@ def confirm(body: Confirmation, user: Leader):
         if not any(p["username"] == user and p["role"] == "Leader" for p in people):
             raise HTTPException(403, "只限主管同步業績報告。")
         roster = {p["username"]: p["code"] for p in people if p["role"] == "Member"}
+        source = f'{saved["kind"]}:{saved["source"]}'
         for row in saved["changes"]:
             owner = row["username"]
             if owner not in roster or roster[owner] != row["code"]:
                 raise HTTPException(409, STALE)
             if row["previous"] is None:
-                write = db.execute("""INSERT INTO m2_fyc(owner,month,amount) VALUES (%s,%s,%s)
-                                      ON CONFLICT DO NOTHING""", (owner, row["month"], row["amount"]))
+                write = db.execute("""INSERT INTO m2_fyc(owner,month,amount,source,updated_at)
+                                      VALUES (%s,%s,%s,%s,now()) ON CONFLICT DO NOTHING""",
+                                   (owner, row["month"], row["amount"], source))
             else:
-                write = db.execute("""UPDATE m2_fyc SET amount=%s
+                write = db.execute("""UPDATE m2_fyc SET amount=%s,source=%s,updated_at=now()
                                       WHERE owner=%s AND month=%s AND amount=%s""",
-                                   (row["amount"], owner, row["month"], row["previous"]))
+                                   (row["amount"], source, owner, row["month"], row["previous"]))
             if write.rowcount != 1:
                 raise HTTPException(409, STALE)
         periods = sorted({r["month"] for r in saved["changes"]})
