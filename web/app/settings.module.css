@@ -1,0 +1,16 @@
+.root { overflow-wrap:anywhere }
+.person, .line, .buttons, .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.row { align-items:end }
+.row label, .row > input { flex:1 1 166px; min-width:0 }
+.row button, .row select { min-height:46px }
+.row select { border-radius:11px; padding:8px 12px; font-size:16px; background:var(--surface); border:1px solid var(--line) }
+.line { justify-content:space-between; border-top:1px solid var(--line); padding:14px 0 }
+.line:first-of-type { margin-top:16px }
+.line:last-child { padding-bottom:0 }
+.person img, .person b { width:64px; height:64px; border-radius:50%; font-size:24px }
+.receipt { background:var(--soft-gold) }
+.receipt code { user-select:all; font-size:18px }
+@media (max-width:540px) {
+  .row button { width:100% }
+  .buttons { margin-left:auto }
+}
