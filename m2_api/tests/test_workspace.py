@@ -23,7 +23,7 @@ def workspace(tmp_path, monkeypatch):
             monkeypatch.setenv("M2_DATABASE_URL", make_conninfo(DSN, options=f"-csearch_path={schema}"))
             monkeypatch.delenv("M2_LOCAL_HTTP", raising=False)
             with psycopg.connect(db.dsn()) as setup:
-                setup.execute(db.SCHEMA.read_text())
+                db.install(setup)
             demo.generate(tmp_path, "example-demo")
             transfer.apply(transfer.Snapshot(tmp_path))
             with TestClient(app, base_url="https://testserver", headers={"X-M2": "workspace"}) as client:
@@ -98,3 +98,44 @@ def test_first_login_and_inactivity(workspace):
     with connect() as db:
         db.execute("UPDATE m2_users SET active=false WHERE username='Tim'")
     assert client.get("/api/overview").status_code == 401
+
+
+def test_member_settings_and_leader_administration(workspace):
+    client, _ = workspace
+    assert sign_in(client).is_success
+    for path in ("accounts", "health"):
+        assert client.get("/api/admin/" + path).status_code == 403
+    account = {"username": "Colleague", "role": "Member"}
+    assert client.post("/api/admin/accounts", json=account).status_code == 403
+    assert client.post("/api/profile/avatar", json={"image": "invalid"}).status_code == 422
+    assert client.post("/api/profile/password", json={"current": "wrong", "password": "new-example"}).status_code == 403
+    assert client.post("/api/profile/password", json={"current": "example-demo", "password": "new-example"}).is_success
+    assert client.get("/api/session").json()["username"] == "Tim"
+    assert sign_in(client, "Manager").is_success
+    assert client.post("/api/admin/manage", json={"username": "Manager", "action": "disable"}).status_code == 403
+    temp = client.post("/api/admin/accounts", json=account).json()["temporary"]
+    assert client.post("/api/admin/accounts", json=account).status_code == 409
+    assert sign_in(client, "Colleague", temp).json()["must_change"]
+    assert client.get("/api/cases").status_code == 403
+    assert client.post("/api/change-password", json={"password": "another-example"}).is_success
+    assert sign_in(client, "Manager").is_success
+    for action in ("reset", "disable", "enable"):
+        response = client.post("/api/admin/manage", json={"username": "Colleague", "action": action})
+        assert response.is_success
+        if action == "disable":
+            assert sign_in(client, "Colleague", previous).status_code == 401
+        previous = response.json()["temporary"]
+    assert "password_hash" not in client.get("/api/admin/accounts").text
+    history = client.get("/api/admin/health").json()["log"]
+    assert len(history) == 4 and previous not in str(history)
+    assert sign_in(client, "Colleague", previous).json()["must_change"]
+
+
+def test_sandbox_protects_shared_accounts(workspace, monkeypatch):
+    client, _ = workspace
+    monkeypatch.setenv("M2_STAGING_DATABASE_URL", "sandbox")
+    monkeypatch.setenv("M2_DRIVE_SERVICE_ACCOUNT_JSON", "{}")
+    assert sign_in(client, "Manager").is_success
+    assert client.get("/api/profile").json()["protected"]
+    assert not client.get("/api/admin/health").json()["drive"]
+    assert client.post("/api/admin/manage", json={"username": "Tim", "action": "reset"}).status_code == 403
