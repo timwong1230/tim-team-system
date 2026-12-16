@@ -67,18 +67,18 @@ label input { font-weight:400; font-size:16px }
   color:white; background:linear-gradient(164deg,#142f50,#0e2139); padding:32px 18px 22px;
 }
 .rail .logo { margin:0 12px 10px }
-.rail .eyebrow { color:#9aadbf; margin:32px 15px 10px }
-.navItem { width:100%; padding:12px 15px; justify-content:flex-start; gap:13px; font-size:15px;
-  color:#d3deeb; font-weight:550; border-radius:12px; margin:2px 0; min-height:47px }
+.rail nav { min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#aabbcc55 transparent; padding-bottom:12px }
+.rail .eyebrow { color:#9aadbf; margin:18px 15px 6px }
+.navItem { width:100%; padding:9px 13px; justify-content:flex-start; gap:11px; font-size:15px;
+  color:#d3deeb; font-weight:550; border-radius:12px; margin:1px 0; min-height:42px }
 .navItem small { margin-left:auto; padding:0 6px; border-radius:6px; background:#ffffff1a }
 .rail .navItem:hover { background:#ffffff0d }
 .rail .navItem[aria-current] { background:#ffce801c; color:#ffd58b }
 .rail .navItem[aria-current] small { background:#ffce8024 }
-.hint { font-size:12px; color:#a7bad0; padding:2px 15px 24px }
 .identity { margin-top:auto; display:flex; gap:11px; align-items:center; border-top:1px solid #aabbcc38; padding:18px 8px 0 }
-.identity div { min-width:0; overflow-wrap:anywhere }
+.profileLink { min-width:0; overflow-wrap:anywhere; text-align:left; gap:10px }
 .identity small { display:block; color:#adc1da; font-size:12px }
-.identity button,.sheet .between button { margin-left:auto; width:40px; height:44px }
+.identity > button:last-child,.sheet .between button { margin-left:auto; width:40px; height:44px; flex:none }
 .initial { display:grid; flex:none; place-items:center; width:41px; height:41px; border-radius:50%; font-weight:650;
   background:var(--tint); color:var(--navy) }
 .rail .initial { background:#f4cd88; color:#112b48 }
@@ -133,7 +133,7 @@ label input { font-weight:400; font-size:16px }
 .twoStats b,.teamRow b { font-size:19px; line-height:1.3; color:var(--ink); display:block; margin-top:5px; overflow-wrap:anywhere }
 .tips { background:linear-gradient(130deg,var(--soft-gold),transparent 40%),var(--surface) }
 .tips h2 svg { color:var(--amber) }
-.tips article,.chat article { margin-top:16px; font-size:15px; overflow-wrap:anywhere }
+.tips article { margin-top:16px; font-size:15px; overflow-wrap:anywhere }
 .tips article + article { border-top:1px solid var(--line); padding-top:16px }
 .tips p { margin-top:6px }
 .tips button { margin-top:12px }
@@ -152,9 +152,34 @@ label input { font-weight:400; font-size:16px }
 .salesGroup button { padding:12px; margin-top:8px; border-radius:10px; width:100%; background:var(--tint); text-align:left; font-size:14px }
 .teamRow { display:grid; grid-template-columns:1.6fr repeat(5,1fr); gap:18px; align-items:center }
 .planner { display:grid; gap:20px }
-.suggestions,.chat form { display:flex; gap:8px; margin:18px 0 }
-.suggestions { flex-wrap:wrap }
-.chat article p { background:var(--tint); border-radius:12px; padding:14px; margin-top:10px; white-space:pre-wrap }
+.shortcuts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-radius:16px; background:var(--surface);
+  border:1px solid var(--line); margin-bottom:22px; padding:12px 0 }
+.shortcuts button { gap:10px; font-weight:600; font-size:15px; min-height:32px; border-right:1px solid var(--line) }
+.shortcuts button:last-child { border:0 }
+.shortcuts svg:first-child { color:var(--teal) }
+.shortcuts svg:last-child { color:var(--muted) }
+.shortcuts button:hover,.hub button:hover { color:var(--teal) }
+.returnHub { margin-bottom:14px }
+.hub { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr)); gap:16px }
+.hub button { text-align:left; display:grid; grid-template-columns:1fr auto; justify-items:start; padding:24px; gap:8px }
+.hub .initial { background:var(--mint); color:var(--teal); border-radius:13px; margin-bottom:10px; width:46px; height:46px }
+.hub button > svg { grid-column:2; grid-row:1; color:var(--muted) }
+.hub strong,.hub .sub { grid-column:1/-1 }
+.hub strong { font-size:18px }
+.hub button:hover { border-color:var(--teal) }
+.sheetBackdrop[open] { inset:auto 0 0; padding:0; width:100%; max-width:100%; margin:0; border:none;
+  max-height:94dvh; color:var(--ink); background:none; display:block }
+.sheetBackdrop::backdrop { background:#06152877 }
+body:has(.sheetBackdrop[open]) { overflow:hidden }
+.sheet { width:100%; padding:8px 16px calc(20px + env(safe-area-inset-bottom)); background:var(--surface);
+  border-radius:24px 24px 0 0; max-height:93dvh; overflow:auto; overscroll-behavior:contain }
+.sheet .between { position:sticky; top:-8px; padding:6px 2px; background:var(--surface); z-index:1 }
+.sheet .identity { padding:6px 2px 0 }
+.sheet .identity small { color:var(--muted) }
+.sheet .menuGroup { display:grid; gap:7px; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.sheet .eyebrow { grid-column:1/-1; color:var(--muted); margin-top:16px }
+.sheet .navItem { flex-direction:column; background:var(--bg); font-size:13px; padding:9px 2px; gap:4px; color:var(--ink) }
+.sheet .navItem svg { color:var(--teal) }
 @media(max-width:1120px) {
   .shell { grid-template-columns:202px minmax(0,1fr) }
   .main { padding-inline:24px }
@@ -187,10 +212,14 @@ label input { font-weight:400; font-size:16px }
   .dock .navItem { flex-direction:column; padding:5px 0; gap:3px; min-height:55px; justify-content:center; font-size:12px; font-weight:600 }
   .navItem[aria-current],.navItem[aria-expanded=true] { color:var(--teal); background:var(--mint) }
   .dock .checkin svg { background:var(--gold); color:#112b48; width:40px; height:24px; border-radius:22px; padding:2px }
-  .sheetBackdrop { display:flex; align-items:flex-end; position:fixed; inset:0; background:#06152877; z-index:6 }
-  .sheet { width:100%; padding:18px 20px calc(16px + env(safe-area-inset-bottom)); background:var(--surface);
-    border-radius:24px 24px 0 0; max-height:90dvh; overflow:auto }
-  .sheet .hint,.sheet .identity small { color:var(--muted) }
+  .shortcuts { margin-bottom:16px; padding:10px 0 }
+  .shortcuts button { font-size:13px; gap:5px; flex-direction:column }
+  .shortcuts svg:last-child { display:none }
+  .hub button { grid-template-columns:auto 1fr auto; gap:3px 12px; padding:18px }
+  .hub .initial { grid-row:1/3; margin:0 }
+  .hub strong,.hub .sub { grid-column:2 }
+  .hub strong { font-size:16px }
+  .hub button > svg { grid-column:3; grid-row:1/3 }
   .hero { padding:22px; border-radius:18px; margin-bottom:16px; background-size:cover,cover,auto 87%;
     background-position:right top }
   .heroStats { margin-top:42px; font-size:13px }

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import {
   ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleCheck,
-  ClipboardCheck, Send, Sparkles, Target, UserPlus,
+  ClipboardCheck, Sparkles, Target, UserPlus,
 } from "lucide-react";
-import { api, type Case, type Overview, type User } from "./client";
+import type { Case, Overview, User } from "./client";
 import type { Navigate } from "./page";
+import { Shortcuts } from "./Navigation";
 
 type Props = { cases: Case[]; overview: Overview; navigate: Navigate };
 const money = (n: number) => `$${n.toLocaleString("en-HK", { maximumFractionDigits: 0 })}`;
@@ -57,6 +58,7 @@ export function Home({ cases, overview, navigate, user }: Props & { user: User }
         <div><b>{late}</b>逾期</div><div><b>{due.length-late}</b>今日到期</div><div><b>{later.length}</b>未來 7 日</div>
       </div>
     </header>
+    <Shortcuts navigate={navigate}/>
     <div className="dashboard">
       <div className="stack">
         <section className="card agenda">
@@ -162,39 +164,6 @@ export function Plan({ overview }: { overview: Overview }) {
         <p className="sub">平均 FYC {overview.average ? "參考已成交個案" : "用示例值"}，成交率{overview.rate ? "參考近 90 日簽單及見面比例" : "用示例值"}。假設 FYC 與 MDRT credit 1:1，每月 52/12 星期，結果只供規劃。</p>
       </section>
       <Progress overview={overview}/>
-    </div>
-  </div>;
-}
-
-export function Coach({ overview }: { overview: Overview }) {
-  const [question, setQuestion] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<{ q: string; a: string }[]>([]);
-  async function ask(q: string) {
-    if (!q.trim() || busy) return;
-    setBusy(true);
-    try {
-      const { answer } = await api<{answer:string}>("/coach", "POST", {question:q});
-      setMessages(old => [{q,a:answer}, ...old]); setQuestion("");
-    } catch (e) { setMessages(old => [{q,a:(e as Error).message}, ...old]); }
-    finally { setBusy(false); }
-  }
-  return <div className="stack"><h1>AI Tim</h1>
-    <div className="dashboard">
-      <section className="card chat">
-        <h2><Sparkles size={20}/>想由邊度開始？</h2>
-        <p className="sub">本機教練模式 · 按你嘅業績同跟進紀錄提供建議，唔會傳送至外部 AI 或代你改資料。</p>
-        <div className="suggestions">{["今日優先做咩？","本週活動","MDRT 進度","未來 7 日"].map(q =>
-          <button key={q} className="lightBtn" disabled={busy} onClick={() => ask(q)}>{q}</button>)}</div>
-        <form onSubmit={e => {e.preventDefault(); void ask(question);}}>
-          <input aria-label="問題" value={question} onChange={e => setQuestion(e.target.value)} maxLength={1000} placeholder="問 AI Tim…"/>
-          <button className="btn" aria-label="送出" disabled={busy || !question.trim()}><Send size={18}/></button>
-        </form>
-        <div aria-live="polite">{busy && "整理資料中…"}
-          {messages.map(({q,a}, i) => <article key={i}><strong>{q}</strong><p>{a}</p></article>)}
-        </div>
-      </section>
-      <Tips overview={overview}/>
     </div>
   </div>;
 }
