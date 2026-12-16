@@ -28,7 +28,14 @@ def main():
             expect(page.get_by_role("heading", name=f"你好，{user}")).to_be_visible()
 
         page.goto(url)
+        staging = os.getenv("M2_EXPECT_STAGING") == "1"
+        if staging:
+            expect(page.get_by_text("測試版 · 只用", exact=False)).to_be_visible()
+            expect(page.get_by_role("link")).to_have_count(0)
         login("Tim")
+        if staging:
+            expect(page.get_by_text("只用模擬資料", exact=False)).to_be_visible()
+            expect(page.get_by_role("link", name="原版工具與報表")).to_have_count(0)
         dock = page.get_by_role("navigation", name="手機選單")
         expect(dock).to_be_visible()
         assert dock.evaluate("el => el.getBoundingClientRect().bottom === window.innerHeight")

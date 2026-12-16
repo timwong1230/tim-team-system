@@ -44,6 +44,9 @@ label input { font-weight:400; font-size:16px }
 .between { display:flex; align-items:center; justify-content:space-between; gap:10px }
 .notice { padding:14px; background:var(--pale-red); border-radius:12px; margin-bottom:16px }
 .notice button { font-weight:700; margin-left:12px }
+.trialNotice { display:flex; align-items:center; gap:10px; margin-bottom:16px; padding:9px 14px;
+  border-radius:10px; background:var(--soft-gold); color:var(--amber); font-size:13px }
+.trialNotice strong { flex:none; padding-right:10px; border-right:1px solid currentColor }
 .logo { display:flex; align-items:center; font-size:31px; letter-spacing:-.06em; line-height:1.1; font-weight:800 }
 .logo span { color:var(--gold) }
 .logo small { font-size:10px; letter-spacing:.2em; padding-left:12px; margin-left:14px; border-left:1px solid #9fadbd75 }

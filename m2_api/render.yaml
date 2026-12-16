@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# New Blueprint → Blueprint Path: m2_api/render.yaml (NOT the root Polar file).
+services:
+  - type: web
+    name: m2-workspace-staging
+    runtime: python
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      python -m pip install -r m2_api/requirements.txt &&
+      npm --prefix web ci --include=dev &&
+      NEXT_PUBLIC_M2_STAGING=1 npm --prefix web run build
+    startCommand: python -m m2_api.staging
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.13"
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: M2_STAGING_DATABASE_URL
+        fromDatabase:
+          name: m2-postgres-staging
+          property: connectionString
+      - key: M2_STAGING_PASSWORD
+        sync: false
+
+databases:
+  - name: m2-postgres-staging
+    databaseName: m2_staging
+    region: singapore
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []

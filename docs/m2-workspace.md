@@ -21,6 +21,32 @@
   試算或標記成交唔會增加實收 FYC。原版之後嘅報表匯入、改密碼、停權亦唔會傳到新版。
   正式切換前要先落實持續更新業績、帳戶管理及現有自動化嘅安排。
 
+## 網上測試版（Render，獨立示範資料）
+
+**只限試用，唔好輸入真實客戶資料或使用正式密碼。** 網址嘅登入頁可公開瀏覽，
+資料須登入先可查閱。每個示範帳戶嘅紀錄跨裝置共用，唔好公開分享測試密碼。
+
+1. 登入 [Render Blueprints](https://dashboard.render.com/blueprints)，揀 **New → Blueprint**，
+   連接 `timwong1230/tim-team-system`，選擇包含測試設定嘅分支。
+2. Blueprint Path 一定要填 **`m2_api/render.yaml`**。根目錄嘅 `render.yaml` 係另一個
+   收費嘅 Polar 服務，**唔好用預設路徑**。唔需要改 Root Directory。
+3. 在 Render 將 `M2_STAGING_PASSWORD` 設為獨立隨機密碼（16–128 字，頭尾無空格）。
+   唔需要 Google、Drive、AI 金鑰、正式資料庫或其他環境變數。
+4. 確認只會新增 `m2-workspace-staging` 同 `m2-postgres-staging`，兩項都係新加坡 **Free**，
+   冇修改其他資源，先按 **Deploy Blueprint**。如有收費或已經用咗免費資料庫名額，請停低。
+5. Web Service 顯示 Live 後開啟 Render 提供嘅 HTTPS 網址。登入 `Tim` 試客戶中心及打卡；
+   登出後用 `Manager` 試團隊總覽，兩者用步驟 3 嘅密碼。測試版會有提示，冇原版工具連結。
+
+測試版在編譯時設定 `NEXT_PUBLIC_M2_STAGING=1`，Next.js 靜態輸出至 `web/out`，
+由 `python -m m2_api.staging` 同一程序提供網頁及原有 API。`/healthz` 檢查資料庫連線。
+Blueprint 自動提供新建資料庫內網連線 `M2_STAGING_DATABASE_URL`，停用資料庫外部連線。
+程式只接受 `m2_staging` 資料庫，用獨立 `m2_sandbox` schema。首次啟動一次過建立示範紀錄；
+重啟保留變更。更換密碼後重新部署會撤銷舊登入。禁止同時設定 `M2_DATABASE_URL` 或 `M2_LOCAL_HTTP`。
+
+自動部署已關閉，程式更新需手動部署。按 [Render 免費方案限制](https://render.com/docs/free)，
+閒置後首次開啟有機會較慢，每個 workspace 只有一個免費資料庫名額，資料庫建立後 30 日到期、無備份。
+唔好將測試庫升格做正式庫。
+
 ## 本機試用（Bash）
 
 需要 Python 3.12、Node.js 22、PostgreSQL 16（已啟動），以下假設本機 PostgreSQL 使用者可透過
