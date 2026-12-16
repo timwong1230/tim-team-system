@@ -3,6 +3,7 @@
 import hashlib
 import os
 import secrets
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -50,6 +51,9 @@ def session(request: Request):
                 RETURNING u.username, u.role, u.must_change
             """, (digest(token),)).fetchone()
             if user:
+                expected = request.headers.get("x-m2-viewer")
+                if expected is not None and unquote(expected) != user["username"]:
+                    raise HTTPException(401, "帳戶已切換，請重新登入。")
                 return user
     raise HTTPException(401, "請重新登入。")
 
@@ -109,7 +113,7 @@ def change_password(body: NewPassword, response: Response, user=Depends(session)
     return {**user, "must_change": False}
 
 
-@router.post("/logout")
+@router.post("/logout", dependencies=[Depends(session)])
 def logout(request: Request, response: Response):
     with connection() as db:
         db.execute("DELETE FROM m2_sessions WHERE token_hash=%s",

@@ -20,11 +20,20 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+// The cookie is shared across tabs. Keep the expected viewer local to this
+// document so a stale form cannot be submitted as a newly signed-in colleague.
+let viewer = "";
+const channel = typeof window !== "undefined" && "BroadcastChannel" in window
+  ? new BroadcastChannel("m2:account") : null;
+if (channel) channel.onmessage = () => window.dispatchEvent(new Event("m2:expired"));
+
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   let response: Response;
   try {
+    const headers = new Headers({ "Content-Type": "application/json", "X-M2": "workspace" });
+    if (viewer && path !== "/login") headers.set("X-M2-Viewer", encodeURIComponent(viewer));
     response = await fetch(`/api${path}`, {
-      method, cache: "no-store", headers: { "Content-Type": "application/json", "X-M2": "workspace" },
+      method, cache: "no-store", headers,
       body: JSON.stringify(body), signal: AbortSignal.timeout(20000),
     });
   } catch {
@@ -35,5 +44,9 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   if (!response.ok || data === null) {
     throw new ApiError(response.status, typeof data?.detail === "string" ? data.detail : "暫時未能連接服務，請稍後再試。");
   }
+  if (path === "/session" || path === "/login") viewer = data.username;
+  if (path === "/logout") viewer = "";
+  if (["/login", "/change-password", "/logout"].includes(path)) channel?.postMessage("changed");
+  window.dispatchEvent(new Event("m2:active"));
   return data as T;
 }

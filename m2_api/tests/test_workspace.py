@@ -71,6 +71,17 @@ def test_manager_summary_not_private_records(workspace):
     assert result["team"][0]["due"] == 3
 
 
+def test_stale_tab_cannot_use_new_account(workspace):
+    client, _ = workspace
+    assert sign_in(client, "Tim").status_code == 200
+    old_tab = {"X-M2-Viewer": "Tim"}
+    assert client.get("/api/cases", headers=old_tab).status_code == 200
+    assert sign_in(client, "Mia").status_code == 200
+    assert client.get("/api/cases", headers=old_tab).status_code == 401
+    assert client.post("/api/logout", headers=old_tab).status_code == 401
+    assert client.get("/api/session").json()["username"] == "Mia"
+
+
 def test_first_login_and_inactivity(workspace):
     client, connect = workspace
     with connect() as db:

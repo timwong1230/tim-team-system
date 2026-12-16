@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight, ChartNoAxesCombined, ChevronRight, Ellipsis, ExternalLink, House,
   KeyRound, LogOut, Plus, RotateCw, Sparkles, Target, UserRound, Users, X,
@@ -62,28 +62,34 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
   const [data, setData] = useState<{ cases: Case[]; overview: Overview }>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const latest = useRef(0);
+  const [historyKey] = useState(() => crypto.randomUUID());
   const active = view.page === "new" || view.page === "detail" ? "list" : view.page;
   const pages = menu.filter(([key]) => key !== "team" || user.role === "Leader");
 
   async function refresh() {
+    const id = ++latest.current;
     setLoading(true); setError("");
     try {
       const [cases, overview] = await Promise.all([api<Case[]>("/cases"), api<Overview>("/overview")]);
-      setData({ cases, overview });
-    } catch (e) { setError((e as Error).message); throw e; }
-    finally { setLoading(false); }
+      if (latest.current === id) setData({ cases, overview });
+    } catch (e) {
+      if (latest.current === id) setError((e as Error).message);
+      throw e;
+    } finally { if (latest.current === id) setLoading(false); }
   }
   useEffect(() => {
+    history.replaceState({}, "", location.pathname);
     void refresh().catch(() => {});
     const back = (event: PopStateEvent) => {
-      setView(event.state?.workspace || { page: "home" });
+      setView(event.state?.key === historyKey ? event.state.workspace : { page: "home" });
       setMore(false);
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
   const navigate: Navigate = (page, id) => {
-    history.pushState({ workspace: { page, id } }, "", `#${page}`);
+    history.pushState({ key: historyKey, workspace: { page, id } }, "", `#${page}`);
     setMore(false); setView({ page, id }); window.scrollTo(0, 0);
   };
   async function logout() {
@@ -160,17 +166,35 @@ export default function Page() {
   const [user, setUser] = useState<User | null>();
   const [error, setError] = useState("");
   useEffect(() => {
-    const expired = () => setUser(null);
+    let restoring = true;
+    const expired = () => { restoring = false; setUser(null); };
     window.addEventListener("m2:expired", expired);
-    api<User>("/session").then(setUser).catch(e => {
-      if (!(e instanceof ApiError && e.status === 401)) setError(e.message);
+    api<User>("/session").then(value => { if (restoring) setUser(value); }).catch(e => {
+      if (restoring && !(e instanceof ApiError && e.status === 401)) setError(e.message);
     });
-    return () => window.removeEventListener("m2:expired", expired);
+    return () => {
+      restoring = false;
+      window.removeEventListener("m2:expired", expired);
+    };
   }, []);
   useEffect(() => {
     if (!user) return;
-    const timer = window.setTimeout(() => setUser(null), 30 * 60 * 1000);
-    return () => window.clearTimeout(timer);
+    let timer: number;
+    let deadline: number;
+    function reset() {
+      window.clearTimeout(timer);
+      deadline = Date.now() + 30 * 60 * 1000;
+      timer = window.setTimeout(() => setUser(null), deadline - Date.now());
+    }
+    function check() { if (Date.now() >= deadline) setUser(null); }
+    reset();
+    window.addEventListener("m2:active", reset);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("m2:active", reset);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [user]);
   if (error) return <main className="entrance"><div className="notice" role="alert">{error}<button onClick={() => location.reload()}>重試</button></div></main>;
   if (user === undefined) return <main className="entrance" role="status"><KeyRound size={24}/> 正在開啟工作台…</main>;
