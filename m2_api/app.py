@@ -29,7 +29,7 @@ HK = ZoneInfo("Asia/Hong_Kong")
 @app.middleware("http")
 async def private_api(request: Request, call_next):
     # No CORS. Cross-site forms cannot supply our required custom header.
-    if request.method != "GET" and request.headers.get("x-m2") != "workspace":
+    if request.method not in ("GET", "HEAD") and request.headers.get("x-m2") != "workspace":
         return JSONResponse({"detail": "請從 M+2 提交。"}, 403)
     response = await call_next(request)
     response.headers["Cache-Control"] = "private, no-store"
