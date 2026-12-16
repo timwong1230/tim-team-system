@@ -143,3 +143,16 @@ def test_unconfirmed_insert_never_retires_previous_reminder(monkeypatch):
     monkeypatch.setattr(data, "run_query_gs", reject)
     assert checkin(followup_id="1", act_type="", outcome="改期") == "failed"
     assert calls == ["INSERT"]
+
+
+def test_only_owner_can_update_or_delete_prospect():
+    seed("prospects", [dict(id="p", username="Tim", list_type="sales", name="陳先生")])
+    with pytest.raises(ValueError):
+        prospects.update_prospect("p", {"coverage": "私人資料"}, username="Amy")
+    with pytest.raises(ValueError):
+        prospects.delete_prospect("p", username="Amy")
+    assert not write_queue.pending()
+    with db.track_writes() as receipt:
+        prospects.update_prospect("p", {"coverage": "本人保障"}, username="Tim")
+    assert receipt.status == "queued"
+    assert customers.owned_row("Tim", "prospects", "p").coverage == "本人保障"

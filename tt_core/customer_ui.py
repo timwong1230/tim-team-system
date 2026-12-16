@@ -192,7 +192,7 @@ def _profile(user, row):
     if row.track != TRACK_SALES:
         st.selectbox("新增名單用嘅招募類別", prospects.RECRUIT_CATEGORIES, key="crm_category")
     if prospect:
-        _details(prospect)
+        _details(user, prospect)
     else:
         st.caption("呢個個案由跟進建立。連到準客戶名單後可補充產品、保障同計劃書。")
         if st.button("加入準客戶名單", key="crm_join"):
@@ -238,7 +238,7 @@ def _create_prospect(user, row, case):
         st.rerun()
 
 
-def _details(p):
+def _details(user, p):
     if p.get("selling_products"):
         st.caption(prospects.display_products(p["selling_products"]))
     with st.expander("客戶背景、現有保障及計劃書"):
@@ -250,11 +250,15 @@ def _details(p):
             coverage = st.text_area("現有保障", value=crm.text(p.get("coverage")))
             link = st.text_input("私人計劃書／PDF 連結（HTTPS）", value=url).strip()
             if st.form_submit_button("儲存客戶資料", type="primary"):
-                if link and (not link.startswith("https://") or not urlsplit(link).hostname):
+                try:
+                    host = urlsplit(link).hostname
+                except ValueError:
+                    host = None
+                if link and (not link.startswith("https://") or not host):
                     st.error("請填寫完整 HTTPS 網址。")
                     return
                 fields = dict(coverage=coverage, proposal_url=link, factfind=notes)
-                if save(lambda: prospects.update_prospect(p["id"], fields), "客戶資料已更新"):
+                if save(lambda: prospects.update_prospect(p["id"], fields, username=user), "客戶資料已更新"):
                     st.rerun()
 
 

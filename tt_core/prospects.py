@@ -244,7 +244,8 @@ def _links(username, track, customer_id, case_id):
     return {"customer_id": customer_id or customers.new_id(), "case_id": case_id or customers.new_id()}
 
 
-def update_prospect(row_id: str | int, fields: dict[str, Any]) -> bool:
+def update_prospect(row_id: str | int, fields: dict[str, Any], *, username: str) -> bool:
+    customers.owned_row(username, "prospects", row_id)
     allowed = {
         "name",
         "selling_products",
@@ -277,7 +278,8 @@ def update_prospect(row_id: str | int, fields: dict[str, Any]) -> bool:
     return bool(run_query_gs("UPDATE", "prospects", payload, row_id=row_id))
 
 
-def delete_prospect(row_id: str | int) -> bool:
+def delete_prospect(row_id: str | int, *, username: str) -> bool:
+    customers.owned_row(username, "prospects", row_id)
     return bool(run_query_gs("DELETE", "prospects", row_id=row_id))
 
 

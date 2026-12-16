@@ -311,6 +311,7 @@ def page_prospect_list():
                                             "others": _read_others(f"pl_ed_{rid}"),
                                             "ytd_fyc": ytd_fyc,
                                         },
+                                        username=user,
                                     ), "已儲存"):
                                         st.rerun()
                                 except Exception as e:
@@ -330,13 +331,14 @@ def page_prospect_list():
                                             "ytd_fyc": ytd_fyc,
                                             "factfind": ff_val,
                                         },
+                                        username=user,
                                     ), "已按而家 Extra 10 重計 FYC"):
                                         st.rerun()
                                 except Exception as e:
                                     st.error(str(e))
                         with c3:
                             if st.button("刪除", key=f"pl_del_s_{rid}", use_container_width=True):
-                                if customer_ui.save(lambda: pr.delete_prospect(rid), "已刪除"):
+                                if customer_ui.save(lambda: pr.delete_prospect(rid, username=user), "已刪除"):
                                     st.rerun()
 
     with tab_recruit:
@@ -355,15 +357,16 @@ def page_prospect_list():
             key="pl_ar_expander",
         ):
             st.caption("新增成功後表格會維持打開，方便連續輸入。")
-            with st.form("pl_add_recruit", clear_on_submit=True):
+            generation = st.session_state.get("pl_ar_generation", 0)
+            with st.form("pl_add_recruit"):
                 aq = st.selectbox("季度", [1, 2, 3, 4], format_func=lambda q: f"Q{q}", key="pl_ar_q")
-                an = st.text_input("姓名", key="pl_ar_name")
+                an = st.text_input("姓名", key=f"pl_ar_name_{generation}")
                 ac = st.selectbox("類別", pr.RECRUIT_CATEGORIES, key="pl_ar_cat")
                 aff = st.text_area(
                     "Fact find（15 條）",
                     value=pr.factfind_template(),
                     height=220,
-                    key="pl_ar_ff",
+                    key=f"pl_ar_ff_{generation}",
                 )
                 if st.form_submit_button("新增", type="primary", use_container_width=True):
                     try:
@@ -376,6 +379,7 @@ def page_prospect_list():
                             factfind=aff,
                         ), f"已加入 {an}"):
                             return
+                        st.session_state["pl_ar_generation"] = generation + 1
                         st.rerun()
                     except Exception as e:
                         st.error(str(e))
@@ -425,11 +429,12 @@ def page_prospect_list():
                                     if customer_ui.save(lambda: pr.update_prospect(
                                         rid,
                                         {"factfind": ff_val, "recruit_category": new_cat},
+                                        username=user,
                                     ), "已儲存"):
                                         st.rerun()
                                 except Exception as e:
                                     st.error(str(e))
                         with c_edit[2]:
                             if st.button("刪除", key=f"pl_del_r_{rid}", use_container_width=True):
-                                if customer_ui.save(lambda: pr.delete_prospect(rid), "已刪除"):
+                                if customer_ui.save(lambda: pr.delete_prospect(rid, username=user), "已刪除"):
                                     st.rerun()
