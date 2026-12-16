@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from tt_core.constants import (
@@ -21,7 +23,29 @@ from tt_core.constants import (
 from .auth import current_user
 from .db import connection
 
-router = APIRouter()
+
+class _CaseRoute(APIRoute):
+    """Don't echo private request bodies in FastAPI validation errors."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request):
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                field = exc.errors()[0]["loc"][-1]
+                message = {
+                    "fyc": "FYC 請填寫非負數，最多 14 位整數同兩位小數。",
+                    "operation_id": "操作編號無效，請重新整理再試。",
+                    "version": "個案版本無效，請重新整理再試。",
+                }.get(field, "個案資料格式有誤，請檢查後再試。")
+                raise HTTPException(422, message) from None
+
+        return handle
+
+
+router = APIRouter(route_class=_CaseRoute)
 User = Annotated[dict, Depends(current_user)]
 CaseId = Annotated[str, Path(pattern=r"^[^\x00]+$")]
 Version = Annotated[int, Field(strict=True, ge=1)]
@@ -72,7 +96,7 @@ class Details(Operation):
             return ""
         try:
             url = urlsplit(value)
-            if (value.startswith("https://") and url.hostname and url.port != 0
+            if (url.scheme == "https" and url.hostname and url.port != 0 and url.username is None
                     and not re.search(r"[\s\\\x00-\x1f]", value)):
                 return value
         except ValueError:

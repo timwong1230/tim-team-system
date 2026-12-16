@@ -197,11 +197,15 @@ def test_validation_and_hk_date_boundary(workspace, monkeypatch):
         {"fyc": 0.123}, {"fyc": True}, {"fyc": "100"}, {"proposal_url": "http://example.com"},
     ]:
         assert client.post("/cases", json=new_case(**invalid)).status_code == 422
+    missing_version = client.patch("/cases/example", json=operation(factfind="私人資料"))
+    assert missing_version.status_code == 422
+    assert "版本" in missing_version.json()["detail"] and "私人資料" not in missing_version.text
     path = create(client)
     for invalid in [
         {}, {"owner": "Amy"}, {"version": True, "fyc": 1}, {"coverage": None},
         {"proposal_url": "https://"}, {"proposal_url": "https://bad url"},
-        {"proposal_url": "https://example.com:99999"}, {"factfind": "a\x00b"},
+        {"proposal_url": "https://example.com:99999"}, {"proposal_url": "https://user@example.com"},
+        {"factfind": "a\x00b"},
     ]:
         assert client.patch(path, json=operation(version=1) | invalid).status_code == 422
     for invalid in [
