@@ -48,7 +48,7 @@ def is_mobile() -> bool:
 
 
 def is_tablet() -> bool:
-    """iPad / Android tablet — prefer left sidebar nav over phone top selectbox."""
+    """iPad / Android tablet — prefer left sidebar nav over phone bottom bar."""
     ua_l = _user_agent().lower()
     if "ipad" in ua_l or "tablet" in ua_l:
         return True
@@ -164,7 +164,14 @@ _NAV_ICONS = {
     "🏠": "home", "🧠": "auto_awesome", "📊": "dashboard", "🔄": "sync",
     "📋": "contacts", "📝": "edit_calendar", "🏅": "leaderboard",
     "🎁": "redeem", "📁": "folder_open", "🧰": "work_outline",
-    "🎯": "group_add", "👥": "manage_accounts", "🩺": "monitor_heart", "👤": "settings",
+    "🎯": "group_add", "👥": "manage_accounts", "🩺": "monitor_heart", "👤": "person",
+}
+
+_PHONE_SHORTCUTS = {
+    "🏠 我的主頁": ("home", "主頁"),
+    "👤 客戶中心": ("customers", "客戶"),
+    "📝 打卡 Check-in": ("checkin", "打卡"),
+    "🧠 AI Tim": ("ai", "AI Tim"),
 }
 
 
@@ -174,6 +181,8 @@ def nav_title(label: str) -> str:
 
 
 def nav_icon(label: str) -> str:
+    if label == "👤 設定":
+        return ":material/settings:"
     return f":material/{_NAV_ICONS.get(label.partition(' ')[0], 'apps')}:"
 
 
@@ -184,59 +193,63 @@ def _bump_phone_nav_popover() -> int:
     return n
 
 
+def _select_phone_page(label: str) -> None:
+    # Button callbacks run before the script, so the active tab, popover key
+    # and page content all update together without an extra st.rerun().
+    st.session_state["mobile_top_nav"] = label
+    _bump_phone_nav_popover()
+
+
 def mobile_top_nav(menu_items: list[str], current: str | None = None) -> str:
-    """Compact top navigation for phones (avoids opening sidebar every time).
+    """Phone bottom bar inside ``tt-mobile-nav``; retain the original API/state.
 
-    Uses a popover + buttons — never a selectbox/input — so iPhone does not
-    show the keyboard or Cut/Copy on the menu label.
-
-    Programmatic jumps (Home CTAs via ``go_menu``) set ``_nav_pending`` for a
-    one-shot sync into ``mobile_top_nav`` *before* the popover is rendered.
-    We must NOT re-apply ``_menu_choice`` on every run — that locks users on
-    the page they jumped to.
-
-    After a menu pick (or pending jump), bump ``phone_top_nav_pop_nonce`` so
-    the popover remounts closed instead of staying open across the rerun.
+    ``menu_items`` is the role-filtered allowlist. A CTA overrides the active
+    tab once; reapplying ``current`` every run would undo subsequent taps.
     """
     valid = list(menu_items or [])
     if not valid:
         return current or ""
 
     pending = st.session_state.pop("_nav_pending", None)
-    existing = st.session_state.get("mobile_top_nav")
     if pending in valid:
-        st.session_state["mobile_top_nav"] = pending
-        _bump_phone_nav_popover()
-    elif existing not in valid:
-        fallback = current if current in valid else valid[0]
-        st.session_state["mobile_top_nav"] = fallback
+        _select_phone_page(pending)
+    elif st.session_state.get("mobile_top_nav") not in valid:
+        st.session_state["mobile_top_nav"] = current if current in valid else valid[0]
 
-    current_label = str(st.session_state.get("mobile_top_nav") or valid[0])
+    selected = st.session_state["mobile_top_nav"]
+    for item, (key, title) in _PHONE_SHORTCUTS.items():
+        if item not in valid:
+            continue
+        st.button(
+            title, icon=":material/add:" if key == "checkin" else nav_icon(item),
+            key=f"phone_tab_{key}", width="stretch",
+            type="primary" if item == selected else "secondary",
+            on_click=_select_phone_page, args=(item,),
+        )
+
+    more = [item for item in valid if item not in _PHONE_SHORTCUTS]
+    if not more:
+        return selected
     pop_nonce = int(st.session_state.get("phone_top_nav_pop_nonce") or 0)
-
-    # Popover trigger is a real button (no text input → no iOS keyboard/copy).
-    # Key includes nonce so a pick remounts the popover in the closed state.
     with st.popover(
-        nav_title(current_label), icon=":material/menu:",
-        use_container_width=True,
+        "更多", icon=":material/more_horiz:", width="stretch",
+        type="primary" if selected in more else "secondary",
         key=f"phone_top_nav_pop_{pop_nonce}",
     ):
-        for i, item in enumerate(valid):
-            if st.button(
+        st.caption(f"目前頁面 · {nav_title(selected)}")
+        for i, item in enumerate(more):
+            st.button(
                 nav_title(item), icon=nav_icon(item),
-                key=f"phone_top_nav_btn_{pop_nonce}_{i}",
-                use_container_width=True,
-                type="primary" if item == current_label else "secondary",
-            ):
-                st.session_state["mobile_top_nav"] = item
-                _bump_phone_nav_popover()
-                st.rerun()
+                key=f"phone_top_nav_btn_{pop_nonce}_{i}", width="stretch",
+                type="primary" if item == selected else "secondary",
+                on_click=_select_phone_page, args=(item,),
+            )
 
-    return str(st.session_state.get("mobile_top_nav") or current_label)
+    return selected
 
 
 def go_menu(label: str, **extra) -> None:
-    """Navigate to a menu page; phone top nav syncs on the next run.
+    """Navigate to a menu page; phone bottom bar syncs on the next run.
 
     Only write ``_menu_choice`` + one-shot ``_nav_pending`` here. Do not assign
     widget keys that may already exist this run (legacy selectbox path raised

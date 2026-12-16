@@ -159,7 +159,11 @@ def test_sync_job_into_session_appends_assistant():
             "question": "今日點做",
         }
 
-    state = {"coach_tim_messages": [{"role": "user", "content": "今日點做"}]}
+    for other_session in ({}, {"user": "Tim", "role": "Leader"}):
+        with patch.object(st, "session_state", other_session):
+            assert not cj.sync_job_into_session("Oscar")
+            assert "coach_tim_messages" not in other_session
+    state = {"user": "Oscar", "coach_tim_messages": [{"role": "user", "content": "今日點做"}]}
     with patch.object(st, "session_state", state):
         ok = cj.sync_job_into_session("Oscar")
     assert ok is True

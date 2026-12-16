@@ -110,7 +110,7 @@ def _render_admin_ops_desk(*, due_count: int = 0) -> None:
 
 
 def _render_followup_item(row, *, key_prefix: str, show_owner: bool = False) -> None:
-    """One follow-up card with mark-done control.
+    """One follow-up card with shortcuts to record a result or open a case.
 
     When ``show_owner`` is True (Admin / Leader home), show which colleague owns the case.
     """
@@ -125,13 +125,25 @@ def _render_followup_item(row, *, key_prefix: str, show_owner: bool = False) -> 
     else:
         status, flag = "soon", "即將到期"
     short_date = nd_str[5:] if due_date.year == today.year else nd_str
-    track = str(row.get("track") or "")
     person = str(row.get("person") or "")
-    stage = str(row.get("stage") or "")
     action = str(row.get("next_action") or "")
     owner = str(row.get("username") or "").strip()
-    meta = " · ".join(filter(None, [owner if show_owner else "", track, stage]))
+    from tt_core.customer_ui import open_profile, start_checkin, ask_coach
+    from tt_core.customers import identity
+    from tt_core.privacy import case_progress, action_label
+
+    mine = owner == st.session_state["user"]
+    progress = case_progress(row)
+    meta = " · ".join(filter(None, [owner if show_owner else "", progress]))
     rid = row.get("id")
+    try:
+        cid, case = identity(row)
+    except ValueError:
+        st.caption("一項跟進缺少編號或負責同事，請先核對試算表。")
+        return
+    if not mine:
+        person = f"個案 {case[:6]}"
+        action = action_label(action)
     with st.container(key=f"task_{key_prefix}_{rid}", border=True):
         st.html(
             f'<div class="tt-task"><div><strong>{_esc_html(person)}</strong>'
@@ -140,24 +152,12 @@ def _render_followup_item(row, *, key_prefix: str, show_owner: bool = False) -> 
             f'<div class="tt-action">{_esc_html(action) or "未填寫下一步"}</div>'
         )
         with st.container(horizontal=True, gap="xsmall"):
-            if st.button("已跟進", icon=":material/check:", key=f"{key_prefix}_done_{rid}"):
-                if mark_followup_done(rid):
-                    st.toast(f"已完成：{person}", icon="✅")
-                    st.rerun()
-                else:
-                    st.warning("雲端未確認完成，請檢查同步狀態。")
-            if st.button("去打卡", icon=":material/edit_calendar:", key=f"{key_prefix}_go_{rid}"):
-                go_menu("📝 打卡 Check-in", ci_prefill_person=person, ci_prefill_track=track)
+            if mine and st.button("記錄結果", icon=":material/edit_calendar:", key=f"{key_prefix}_go_{rid}"):
+                start_checkin(cid, case)
+            if st.button("客戶檔案" if mine else "睇進度", key=f"{key_prefix}_profile_{rid}"):
+                open_profile(owner, cid, case)
             if st.button("問 AI Tim", icon=":material/auto_awesome:", key=f"{key_prefix}_coach_{rid}"):
-                go_menu(
-                    "🧠 AI Tim",
-                    coach_tim_pending=(
-                        f"幫我跟進呢單：{person}（{track}｜{stage}）"
-                        + (f"｜同事 {owner}" if owner else "")
-                        + f"。Next action：{action or '未填'}；日期：{nd_str}。"
-                        "請俾我今日具體講法同下一步。"
-                    ),
-                )
+                ask_coach(row)
 
 
 def _render_member_home_scorecard(user: str) -> None:
@@ -219,12 +219,10 @@ def page_home():
         owner = None if is_admin_home else user
         due = get_due_followups(owner)
         upcoming = get_upcoming_followups(owner, days=7)
-        scope = "全隊" if is_admin_home else "你"
-        subtitle = f"{scope}今日有 {len(due)} 項跟進，未來 7 日有 {len(upcoming)} 項。"
-        pending = (
-            f"幫我排今日優先次序，先從 {due.iloc[0].get('person')} 開始點跟？"
-            if not due.empty else "根據我而家嘅 M+2 數據，今日最應該做咩？"
-        )
+        late = int((due["next_date"] < pd.Timestamp(today)).sum()) if not due.empty else 0
+        scope = "全隊 · " if is_admin_home else ""
+        subtitle = f"{scope}逾期 {late}　今日到期 {len(due) - late}　未來 7 日 {len(upcoming)}"
+        pending = "根據我而家嘅 M+2 數據，今日最應該做咩？"
     with st.container(key="home_banner"):
         st.html(
             f'<div class="tt-day">{day}</div><h1>你好，{_esc_html(user)}</h1>'
@@ -237,8 +235,8 @@ def page_home():
             else:
                 if st.button("去打卡", type="primary", icon=":material/add:", key="home_go_checkin"):
                     go_menu("📝 打卡 Check-in")
-                if st.button("準客戶名單", icon=":material/contacts:", key="home_go_prospects"):
-                    go_menu("📋 準客戶名單")
+                if st.button("客戶中心", icon=":material/contacts:", key="home_go_prospects"):
+                    go_menu("👤 客戶中心")
             if st.button("問 AI Tim", icon=":material/auto_awesome:", key="home_go_coach"):
                 go_menu("🧠 AI Tim", coach_tim_pending=pending)
             if is_admin_home and MOBILE and st.button("客戶工具", key="home_go_client_tools"):
@@ -250,6 +248,8 @@ def page_home():
             _do_logout()
         return
 
+    from tt_core.insights_ui import render_coaching
+
     agenda, summary = st.columns([1.48, 1], gap="medium")
     with agenda:
         st.markdown("### 今日跟進事項" + ("（全隊）" if is_admin_home else ""))
@@ -257,12 +257,15 @@ def page_home():
             st.success("今日同逾期嘅項目都已經跟進完。")
         else:
             _followup_list(due, "home_due", is_admin_home)
-        st.markdown("### 未來 7 日" + ("（全隊）" if is_admin_home else ""))
-        if upcoming.empty:
-            st.caption("未有跟進安排。打卡時填上下一步同日期，提醒就會喺呢度出現。")
-        else:
-            _followup_list(upcoming, "home_up", is_admin_home)
+        future = st.expander(f"未來 7 日 · {len(upcoming)} 項", key="home_future", on_change="rerun")
+        if future.open:
+            with future:
+                if upcoming.empty:
+                    st.caption("未有跟進安排。打卡時填上下一步同日期，提醒就會喺呢度出現。")
+                else:
+                    _followup_list(upcoming, "home_up", is_admin_home)
     with summary:
+        render_coaching(user, is_admin_home, due, upcoming)
         if is_admin_home:
             _render_admin_ops_desk(due_count=len(due))
         else:
@@ -284,7 +287,7 @@ def page_home():
                 for _, row in acts.iterrows():
                     act_date = pd.to_datetime(row["date"]).strftime("%Y-%m-%d")
                     st.markdown(f"**{row['username']}** · {row['type']} · {act_date}")
-                    st.caption(" · ".join(str(row.get("note") or "").splitlines()[:3]))
+                    st.caption(f"{row['points']} 分")
 
     if PHONE and st.button("登出", width="stretch", key="home_phone_logout"):
         _do_logout()

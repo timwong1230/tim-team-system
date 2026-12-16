@@ -247,6 +247,21 @@ def build_pending(
 
 def execute_pending(pending: dict[str, Any]) -> dict[str, Any]:
     """Execute a ready pending action. Raises / returns ok=False on failure."""
+    from tt_core.db import track_writes
+    from tt_core.data import is_guest_account
+
+    if not pending or is_guest_account(pending.get("username"), pending.get("role")):
+        return {"ok": False, "error": "請用團隊帳戶確認。"}
+    with track_writes() as receipt:
+        result = _execute(pending)
+    if receipt.status == "failed":
+        return {"ok": False, "error": "未能完成儲存，請先核對同步狀態。"}
+    if receipt.status == "queued":
+        return {"ok": True, "queued": True, "message": "已暫存，等候雲端同步，毋須重複提交。"}
+    return result
+
+
+def _execute(pending):
     if not pending or not pending.get("ready"):
         return {
             "ok": False,
@@ -263,7 +278,7 @@ def execute_pending(pending: dict[str, Any]) -> dict[str, Any]:
         if action == ACTION_CHECKIN:
             from tt_core.data import add_pipeline_checkin
 
-            add_pipeline_checkin(
+            status = add_pipeline_checkin(
                 username,
                 act_date=payload["act_date"],
                 act_type=payload["act_type"],
@@ -273,7 +288,12 @@ def execute_pending(pending: dict[str, Any]) -> dict[str, Any]:
                 next_action=payload["next_action"],
                 next_date=payload["next_date"],
                 factfind=payload["factfind"],
+                operation_id=pending.setdefault("operation_id", uuid.uuid4().hex),
+                recorded_at=pending.setdefault("recorded_at", str(datetime.now())),
+                **pending.get("selected_case", {}),
             )
+            if status == "failed":
+                return {"ok": False, "error": "打卡未完成，請核對紀錄。"}
             return {
                 "ok": True,
                 "message": (
@@ -312,7 +332,7 @@ def execute_pending(pending: dict[str, Any]) -> dict[str, Any]:
         if action == ACTION_MARK_DONE:
             from tt_core.data import mark_followup_done
 
-            ok = mark_followup_done(payload.get("followup_id"))
+            ok = mark_followup_done(payload.get("followup_id"), username=username)
             return {
                 "ok": bool(ok),
                 "message": "已標示跟進完成" if ok else "更新失敗",
@@ -369,9 +389,9 @@ def write_rules_for_prompt(*, role: str, username: str) -> str:
 【寫入規則 Phase 3 — 必須遵守】
 1. 你唔會直接改系統。只可以提議寫入，用以下 JSON 圍欄（唔好省略欄位）：
 ```aitim-action
-{{"type":"pipeline_checkin","track":"做數","act_type":"見面 (1分)","person":"名","act_date":"YYYY-MM-DD","stage":"Fact finding","next_action":"...","next_date":"YYYY-MM-DD","factfind":"完整 15 條答覆"}}
+{{"type":"pipeline_checkin","track":"做數","act_type":"見面 (1分)","person":"","act_date":"YYYY-MM-DD","stage":"Fact finding","next_action":"...","next_date":"YYYY-MM-DD","factfind":""}}
 ```
-2. 打卡（pipeline_checkin）必須齊：名字、見面日期 act_date、Next action、跟進日期 next_date、階段 stage、Fact find 15 條全部有答。未齊就繼續問用戶補料，唔好話已經打咗卡。
+2. 只草擬見面日期、Next action、跟進日期、階段。姓名及 Fact find 15 條留空，提醒用戶只喺待確認表格填寫，切勿喺對話追問客戶私隱。
 3. {admin_line}
 4. 階段只可以用：做數 {SALES_STAGES}；招募 {RECRUIT_STAGES}。
 5. 用戶確認前，回覆用「提議／待確認」字眼，唔好講「已寫入」。
