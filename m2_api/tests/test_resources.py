@@ -208,7 +208,7 @@ def test_underwriting_choices_matches_and_manual_fallback(client):
     assert c.post(url, json=body).status_code == 422
 
 
-def test_selected_package_summary_and_offline_pdf(client, monkeypatch):
+def test_selected_package_summary_and_offline_pdf(client, monkeypatch, tmp_path):
     from m2_api import resources as r
 
     c, user = client
@@ -220,7 +220,6 @@ def test_selected_package_summary_and_offline_pdf(client, monkeypatch):
     assert "Alex" in summary and user["username"] in summary
     assert "友邦 AIA（" in summary and packages["companies"]["manulife"]["package"] not in summary
     body = dict(page="recruit", client="Alex", text=summary)
-    if any(Path(p).is_file() for p in r.client_pdf._FONT_CANDIDATES if p):
-        assert c.post(ROOT + "/report", json=body).content.startswith(b"%PDF")
+    monkeypatch.setenv("TIM_TEAM_FONT_CACHE", str(tmp_path))
     monkeypatch.setattr(r.client_pdf, "_FONT_CANDIDATES", [])
-    assert c.post(ROOT + "/report", json=body).status_code == 503
+    assert c.post(ROOT + "/report", json=body).content.startswith(b"%PDF")

@@ -467,14 +467,15 @@ class Report(Input):
 
 @router.post("/report")
 def report(body: Report, user=Depends(current_user)):
-    # Never trigger the legacy renderer's network font fallback.
-    if not any(Path(path).is_file() for path in client_pdf._FONT_CANDIDATES if path):
-        raise HTTPException(503, "伺服器未安裝中文字體，請先複製摘要。")
     title, footer = (
         ("健康狀況討論摘要", "只供參考，並非正式核保決定；最終以保險公司核保為準。")
         if body.page == "underwriting" else
         ("新人 Package 對比報告", "非正式報價；實際以各公司最新條款及合約為準。")
     )
-    data = client_pdf.build_client_pdf(title=title, body=body.text, client=body.client,
-                                      agent=user["username"], footer=footer)
+    # client_pdf also supports the bundled PyMuPDF font on bare staging hosts.
+    try:
+        data = client_pdf.build_client_pdf(title=title, body=body.text, client=body.client,
+                                          agent=user["username"], footer=footer)
+    except (RuntimeError, OSError):
+        raise HTTPException(503, "暫時未能產生 PDF，請先複製摘要。") from None
     return attachment(data, title + ".pdf")
