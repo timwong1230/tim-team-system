@@ -7,6 +7,7 @@ import csv
 import os
 import re
 import sys
+from contextlib import ExitStack
 from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -62,7 +63,7 @@ def timestamp(value):
                 fmt = "%I:%M:%S %p" if clock.count(":") == 2 else "%I:%M %p"
                 t = datetime.strptime(clock.upper(), fmt).time()
             else:
-                require(re.fullmatch(r"\d{1,2}:\d\d(?::\d\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:\d\d)?",
+                require(re.fullmatch(r"\d{1,2}:\d\d(?::\d\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:[0-5]\d)?",
                                      clock), "invalid time")
                 hour, rest = clock.replace("Z", "+00:00").split(":", 1)
                 t = time.fromisoformat(f"{hour.zfill(2)}:{rest}")
@@ -140,6 +141,7 @@ class Snapshot:
         self.cases = {}
         self.prospect_keys = set()
         self.current = {}
+        self.ties = set()
         self.events = {}
         self.activities = {}
         self.fyc = {}
@@ -149,6 +151,7 @@ class Snapshot:
         self.read_owned(directory, "prospects", self.read_prospects)
         self.read_owned(directory, "activities", self.read_activities)
         self.read_owned(directory, "followups", self.read_followups)
+        require(not self.ties, "followups.csv: ambiguous latest reminder")
         self.read_owned(directory, "monthly_fyc", self.read_monthly_fyc)
         for key, (event, customer_id) in self.activities.items():
             if event["case_id"]:
@@ -215,6 +218,10 @@ class Snapshot:
         require(key not in self.prospect_keys, "multiple prospects for one case")
         self.prospect_keys.add(key)
         created = timestamp(row["created_at"])
+        if row["year"]:
+            require(1 <= number(row["year"], integer=True) <= 9999, "invalid year")
+        if row["quarter"]:
+            require(1 <= number(row["quarter"], integer=True) <= 4, "invalid quarter")
         url = row["proposal_url"]
         if url:
             parts = urlsplit(url)
@@ -269,7 +276,9 @@ class Snapshot:
                 "event ID conflict")
         require(date or created or updated, "missing event date")
         require(not (date and due and due < date), "next date precedes activity")
-        date = date or (created or updated).date()
+        if not date:
+            created = created or updated
+            date = created.date()
         require(date <= self.today, "future event")
         require(ACTIVITY_TRACKS.get(outcome, case["track"]) == case["track"],
                 "conflicting activity track")
@@ -280,11 +289,13 @@ class Snapshot:
             points=points, note=note, created_at=created, **fields,
         )
         # Match the legacy case index: outstanding reminder first, then most recent.
-        rank = status == "open", updated or created
+        rank = status == "open", updated or created, created
         previous = self.current.get(key)
         require(not previous or not (previous[0] and rank[0]), "multiple open reminders")
-        require(rank != previous, "ambiguous current reminder")
+        if rank == previous:
+            self.ties.add(key)
         if previous is None or rank > previous:
+            self.ties.discard(key)
             self.current[key] = rank
             if key not in self.prospect_keys:
                 case["name"] = row["person"]
@@ -318,6 +329,8 @@ def apply(snapshot):
     tables = snapshot.tables()
     names = [*tables, "m2_sessions", "m2_operations"]
     with connect() as conn, conn.cursor() as cur:
+        # Fail closed if a policy could hide existing rows from the importer.
+        cur.execute("SET LOCAL row_security = off")
         cur.execute(sql.SQL("LOCK TABLE {} IN EXCLUSIVE MODE NOWAIT").format(
             sql.SQL(", ").join(map(sql.Identifier, names))))
         for name in names:
@@ -331,6 +344,7 @@ def apply(snapshot):
                 sql.Identifier(name), sql.SQL(", ").join(map(sql.Identifier, columns)),
                 sql.SQL(", ").join(map(sql.Placeholder, columns)))
             cur.executemany(query, rows.values())
+            require(cur.rowcount == len(rows), "unexpected inserted row count")
 
 
 # Explicit reporting projection: no credentials, private notes or client details.
@@ -352,17 +366,22 @@ def report_cell(value):
 
 def export(directory):
     counts = {}
-    with connect() as conn, conn.cursor() as cur:
+    with ExitStack() as cleanup, connect() as conn, conn.cursor() as cur:
         cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         cur.execute("SET LOCAL TIME ZONE 'Asia/Hong_Kong'")
+        cur.execute("SET LOCAL row_security = off")
         directory.mkdir(mode=0o700)
+        cleanup.callback(directory.rmdir)
         for name, query in REPORTS.items():
             cur.execute(query)
-            with (directory / f"{name}.csv").open("x", encoding="utf-8-sig", newline="") as out:
+            path = directory / f"{name}.csv"
+            with path.open("x", encoding="utf-8-sig", newline="") as out:
+                cleanup.callback(path.unlink)
                 writer = csv.writer(out)
                 writer.writerow([field.name for field in cur.description])
                 writer.writerows(map(report_cell, row) for row in cur)
             counts[name] = cur.rowcount
+        cleanup.pop_all()
     return counts
 
 

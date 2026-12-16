@@ -109,11 +109,13 @@ def test_default_offline_cli(tmp_path, rows):
     ("prospects", 0, dict(list_type="recruit")),
     ("prospects", 0, dict(customer_id="wrong")),
     ("prospects", 0, dict(fyc="1.234")),
+    ("prospects", 0, dict(quarter="5")),
     ("prospects", 0, dict(proposal_url="javascript:example")),
     ("prospects", 1, dict(case_id="opaque-7", customer_id="00019", list_type="sales")),
     ("activities", 0, dict(case_id="")),
     ("activities", 0, dict(id="01.00")),
     ("activities", 0, dict(timestamp="2024-02-31")),
+    ("activities", 0, dict(timestamp="2024-01-02T12:00:00+08:65")),
     ("activities", 0, dict(points="1.5")),
     ("activities", 0, dict(date="2023-12-01")),
     ("activities", 0, dict(case_id="wrong")),
@@ -153,6 +155,33 @@ def test_csv_contract_and_duplicate_login(rows, tmp_path):
         transfer.Snapshot(tmp_path)
     path.unlink()
     with pytest.raises(transfer.TransferError, match="activities.csv"):
+        transfer.Snapshot(tmp_path)
+
+
+def test_links_are_scoped_and_not_inferred(rows, tmp_path):
+    rows["users"].append(dict(username="Colleague", role="Member", password=HASH))
+    rows["activities"][0]["username"] = "Colleague"
+    write(tmp_path, rows)
+    with pytest.raises(transfer.TransferError, match="missing or already linked"):
+        transfer.Snapshot(tmp_path)
+    rows["activities"][0]["username"] = OWNER
+    rows["followups"][0]["id"] = "different-id"
+    rows["activities"].append(dict(**LINK, id="extra", type=TYPE, points=1, date="2024-01-02"))
+    write(tmp_path, rows)
+    data = transfer.Snapshot(tmp_path)
+    assert data.events[OWNER, "43"]["note"].startswith(PRIVATE)
+    assert data.events[OWNER, "extra"]["case_id"] == "opaque-7"
+    assert sum(event["points"] or 0 for event in data.events.values()) == 4
+
+
+def test_only_ambiguous_current_reminder_rejected(rows, tmp_path):
+    rows["followups"].append(dict(rows["followups"][1], id="another"))
+    rows["followups"].reverse()
+    write(tmp_path, rows)
+    assert transfer.Snapshot(tmp_path).cases[OWNER, "opaque-7"]["status"] == "open"
+    rows["followups"].pop()
+    write(tmp_path, rows)
+    with pytest.raises(transfer.TransferError, match="ambiguous"):
         transfer.Snapshot(tmp_path)
 
 
@@ -230,3 +259,10 @@ def test_postgres_refuses_busy_or_incomplete_schema(db, rows, tmp_path):
     db.execute("DROP TABLE m2_operations")
     assert transfer.main(args) == 1
     assert db.execute("SELECT count(*) FROM m2_users").fetchone() == (0,)
+
+
+def test_postgres_export_cleans_up_partial_reports(db, tmp_path):
+    db.execute("DROP TABLE m2_fyc")
+    reports = tmp_path / "reports"
+    assert transfer.main(["export", str(reports)]) == 1
+    assert not reports.exists()
