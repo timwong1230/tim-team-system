@@ -262,7 +262,7 @@
   .stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
     margin-left: 44px; width: calc(100% - 44px); z-index: 999991;
   }
-  .stApp:has([data-testid="stSidebar"][aria-expanded="true"]) [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) { z-index: 1; }
+  .stApp:has([data-testid="stSidebar"][data-collapsed="false"]) [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) { z-index: 1; }
   .stApp .st-key-tt-mobile-nav button { min-height: 44px; }
   .stMain .block-container:has(.st-key-login_shell) { max-width: 490px; padding-top: 2rem; }
   .tt-login-art { position: relative; inset: auto; padding: 25px; background: linear-gradient(90deg,#102745 5%, transparent 95%),var(--harbour) right bottom/auto 100% no-repeat,#102745; font-size: .84rem; }
