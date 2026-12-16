@@ -110,7 +110,7 @@ def _render_admin_ops_desk(*, due_count: int = 0) -> None:
 
 
 def _render_followup_item(row, *, key_prefix: str, show_owner: bool = False) -> None:
-    """One follow-up card with mark-done control.
+    """One follow-up card with shortcuts to record a result or open a case.
 
     When ``show_owner`` is True (Admin / Leader home), show which colleague owns the case.
     """
@@ -125,9 +125,7 @@ def _render_followup_item(row, *, key_prefix: str, show_owner: bool = False) -> 
     else:
         status, flag = "soon", "即將到期"
     short_date = nd_str[5:] if due_date.year == today.year else nd_str
-    track = str(row.get("track") or "")
     person = str(row.get("person") or "")
-    stage = str(row.get("stage") or "")
     action = str(row.get("next_action") or "")
     owner = str(row.get("username") or "").strip()
     from tt_core.customer_ui import open_profile, start_checkin, ask_coach
@@ -138,7 +136,11 @@ def _render_followup_item(row, *, key_prefix: str, show_owner: bool = False) -> 
     progress = case_progress(row)
     meta = " · ".join(filter(None, [owner if show_owner else "", progress]))
     rid = row.get("id")
-    cid, case = identity(row)
+    try:
+        cid, case = identity(row)
+    except ValueError:
+        st.caption("一項跟進缺少編號或負責同事，請先核對試算表。")
+        return
     if not mine:
         person = f"個案 {case[:6]}"
         action = action_label(action)

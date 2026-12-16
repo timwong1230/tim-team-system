@@ -342,10 +342,10 @@ def add_pipeline_checkin(
     )
     with track_writes() as receipt:
         if act_type:
-            add_act(username, act_date, act_type, "", timestamp=now, id=op, **links)
-            if receipt.status == "failed":
+            ok = add_act(username, act_date, act_type, "", timestamp=now, id=op, **links)
+            if not ok and receipt.status != "queued":
                 return "failed"
-        run_query_gs("INSERT", "followups", {
+        ok = run_query_gs("INSERT", "followups", {
             "id": op,
             **links,
             "username": username,
@@ -358,13 +358,18 @@ def add_pipeline_checkin(
             "act_type": act_type,
             "outcome": outcome or act_type,
             "activity_id": op if act_type else "",
+            "act_date": str(act_date),
             "note": note,
             "created_at": now,
             "updated_at": now,
         })
-        if receipt.status != "failed" and followup_id:
+        if not ok and receipt.status != "queued":
+            return "failed"
+        if followup_id:
             # Preserve original history and its timestamp when retiring a reminder.
-            run_query_gs("UPDATE", "followups", {"status": "done", **links}, row_id=followup_id)
+            ok = run_query_gs("UPDATE", "followups", {"status": "done", **links}, row_id=followup_id)
+            if not ok and receipt.status != "queued":
+                return "failed"
     return receipt.status
 
 
@@ -440,8 +445,8 @@ def get_upcoming_followups(
 
 
 def mark_followup_done(followup_id, *, username) -> bool:
-    row = customers._row(username, "followups", followup_id)
-    if row["status"] != "open":
+    row = customers.owned_row(username, "followups", followup_id)
+    if customers.text(row["status"]).lower() != "open":
         return False
     return bool(
         run_query_gs(
@@ -1092,11 +1097,12 @@ def _activities_to_plain_rows(df) -> list[dict]:
             )
         except Exception:
             act_time = str(row.get("date", "") or "")
+        points = pd.to_numeric(row.get("points"), errors="coerce")
         rows.append(
             {
                 "username": str(row.get("username", "") or ""),
                 "type": str(row.get("type", "") or ""),
-                "points": int(pd.to_numeric(row.get("points", 0), errors="coerce") or 0),
+                "points": int(points) if pd.notna(points) else 0,
                 "when": act_time,
             }
         )

@@ -204,7 +204,7 @@ def _profile(user, row):
     timeline = []
     for r in dossier["followups"]:
         act = activity.pop(crm.text(r.get("activity_id")), {})
-        when = act.get("date") or r.get("created_at") or r.get("updated_at")
+        when = act.get("date") or r.get("act_date") or r.get("created_at") or r.get("updated_at")
         title = r.get("outcome") or r.get("act_type") or case_progress(r)
         timeline.append((crm.text(when), title, r))
     timeline.extend((crm.text(a["date"]), a["type"], a) for a in activity.values())

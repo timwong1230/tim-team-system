@@ -112,3 +112,34 @@ def test_partial_failure_keeps_previous_reminder_and_retries_once(monkeypatch):
     assert checkin(followup_id="1") == "queued"
     assert len(data.get_all_act()) == 1
     assert len(write_queue.pending()) == 3
+
+
+def test_backdated_non_scoring_result_and_owner_only_completion():
+    seed("followups", [reminder(1), reminder(2, "Amy")])
+    assert checkin(followup_id="1", act_date="2026-12-15", act_type="", outcome="改期") == "queued"
+    case = customers.case_index("Tim").iloc[0]
+    events = customers.history("Tim", case.customer_id)["followups"]
+    assert events[-1]["act_date"] == "2026-12-15"
+    assert events[-1]["outcome"] == "改期"
+    assert data.get_all_act().empty
+    for owner in ("Amy", None, ""):
+        with pytest.raises(ValueError):
+            data.mark_followup_done("event-a", username=owner)
+    with pytest.raises(ValueError):
+        customers.history(None, case.customer_id)
+    with db.track_writes() as receipt:
+        data.mark_followup_done("event-a", username="Tim")
+    assert receipt.status == "queued"
+    assert data.get_due_followups("Tim", on_or_before=dt.date(2026, 12, 30)).empty
+    assert data.get_followups("Amy").iloc[0].status == "open"
+
+
+def test_unconfirmed_insert_never_retires_previous_reminder(monkeypatch):
+    seed("followups", [reminder(1)])
+    calls = []
+    def reject(action, *args, **kwargs):
+        calls.append(action)
+        return False
+    monkeypatch.setattr(data, "run_query_gs", reject)
+    assert checkin(followup_id="1", act_type="", outcome="改期") == "failed"
+    assert calls == ["INSERT"]

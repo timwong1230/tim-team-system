@@ -247,6 +247,7 @@ SHEET_SCHEMAS = {
         "case_id",
         "outcome",
         "activity_id",
+        "act_date",
     ],
     "story_ammo": [
         "id",

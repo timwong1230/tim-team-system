@@ -37,10 +37,13 @@ def _owned(sheet, owner):
         return frame
     if owner is not None:
         frame = frame[frame["username"].eq(owner)]
-    return frame[frame["id"].map(normalize_id).astype(bool)].copy()
+    valid = frame["id"].map(normalize_id).astype(bool) & frame["username"].map(text).ne("")
+    return frame[valid].copy()
 
 
-def _row(owner, sheet, rid):
+def owned_row(owner, sheet, rid):
+    if not owner:
+        raise ValueError("請先登入。")
     rows = _owned(sheet, owner)
     if not rows.empty:
         found = rows[rows["id"].map(normalize_id).eq(normalize_id(rid))]
@@ -59,9 +62,10 @@ def case_index(owner: str | None) -> pd.DataFrame:
         if frame.empty:
             continue
         if sheet == "followups":
-            frame["_at"] = pd.to_datetime(frame["updated_at"], errors="coerce", format="mixed")
+            frame["_at"] = pd.to_datetime(frame["updated_at"].replace("", pd.NA).fillna(frame["created_at"]),
+                                          errors="coerce", format="mixed")
             # Prefer an outstanding action over older or superseded history.
-            frame["_open"] = frame["status"].eq("open")
+            frame["_open"] = frame["status"].map(text).str.lower().eq("open")
             frame = frame.sort_values(["_open", "_at"], na_position="first", kind="stable")
         for r in frame.to_dict("records"):
             cid, case = identity(r, sheet)
@@ -69,7 +73,7 @@ def case_index(owner: str | None) -> pd.DataFrame:
             key = (username, cid, case)
             entry = cases.setdefault(key, dict.fromkeys(cols, ""))
             entry.update(username=username, customer_id=cid, case_id=case,
-                         updated_at=r.get("updated_at") or r.get("created_at"))
+                         updated_at=text(r.get("updated_at")) or text(r.get("created_at")))
             if sheet == "prospects":
                 entry.update(name=text(r["name"]), prospect_id=normalize_id(r["id"]),
                              year=text(r.get("year")), quarter=text(r.get("quarter")),
@@ -98,9 +102,17 @@ def find_case(owner, customer_id, case_id):
 
 def history(owner, customer_id):
     """Owner-only: include every case under the customer, not namesakes."""
+    if not owner or not customer_id:
+        raise ValueError("請選擇個人客戶。")
     result = {}
     for sheet in ("prospects", "followups", "activities"):
         rows = _owned(sheet, owner)
+        if not rows.empty:
+            linked = rows["customer_id"].map(text)
+            keep = linked.eq(customer_id)
+            if sheet != "activities":
+                keep |= linked.eq("")
+            rows = rows[keep]
         records = []
         for row in rows.to_dict("records"):
             cid, case = identity(row, sheet)
@@ -111,7 +123,7 @@ def history(owner, customer_id):
 
 
 def unlinked(owner, sheet):
-    if sheet not in ("activities", "followups"):
+    if not owner or sheet not in ("activities", "followups"):
         raise ValueError("唔支援呢類紀錄。")
     return [r for r in _owned(sheet, owner).to_dict("records")
             if not text(r.get("customer_id")) and not text(r.get("case_id"))]
@@ -121,7 +133,7 @@ def link_legacy(owner, sheet, rid, customer_id, case_id):
     target = find_case(owner, customer_id, case_id)
     if sheet not in ("activities", "followups"):
         raise ValueError("唔支援呢類紀錄。")
-    row = _row(owner, sheet, rid)
+    row = owned_row(owner, sheet, rid)
     if text(row.get("customer_id")) or text(row.get("case_id")):
         raise ValueError("已配對嘅紀錄不可重複連結。")
     if sheet == "followups":
@@ -135,8 +147,8 @@ def link_legacy(owner, sheet, rid, customer_id, case_id):
 def resolve_checkin(owner, track, *, customer_id="", case_id="", followup_id="", operation_id=""):
     """Resolve a single selected reminder. No link = a new, independent case."""
     if followup_id:
-        row = _row(owner, "followups", followup_id)
-        if row["status"] != "open" or row["track"] != track:
+        row = owned_row(owner, "followups", followup_id)
+        if text(row["status"]).lower() != "open" or row["track"] != track:
             raise ValueError("跟進已更新或軌道不符，請重新選擇。")
         ids = identity(row)
         if case_id and ids != (customer_id, case_id):
