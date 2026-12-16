@@ -1,7 +1,6 @@
 """Stateless client-meeting tools. Only the inputs travel back for PDF export."""
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
@@ -196,9 +195,6 @@ def calculate(body: RequestBody):
 @router.post("/pdf")
 def pdf(body: RequestBody, user=Depends(current_user)):
     report = _report(body)
-    # The legacy renderer falls back to a remote font download. Keep this API local.
-    if not any(Path(path).is_file() for path in client_pdf._FONT_CANDIDATES if path):
-        raise HTTPException(503, "伺服器未安裝中文字體，請先複製摘要。")
     content = client_pdf.build_client_pdf(
         title=report.title, body=report.whatsapp, client=body.client, agent=user["username"],
         footer=report.footer, pdf_data=report.pdf_data,

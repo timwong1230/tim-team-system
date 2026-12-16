@@ -102,6 +102,8 @@ def resolve_cjk_font() -> str:
             return str(bundled)
     except (ImportError, RuntimeError, OSError):
         pass
+    if os.getenv("M2_STAGING_DATABASE_URL") or os.getenv("M2_DATABASE_URL"):
+        raise RuntimeError("未能載入內置中文字體。")
     try:
         req = Request(_FALLBACK_FONT_URL, headers={"User-Agent": "TIM-TEAM-PDF/1.0"})
         with urlopen(req, timeout=30) as resp:

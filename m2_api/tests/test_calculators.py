@@ -1,6 +1,5 @@
 """Exercise the calculator router without a database or external services."""
 
-from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -106,15 +105,14 @@ def test_invalid_inputs_rejected_for_both_formats(client, body):
         assert client.post(path, json=body).status_code == 422
 
 
-def test_missing_local_font(client, monkeypatch):
+def test_missing_local_font(client, monkeypatch, tmp_path):
     monkeypatch.setattr(client_pdf, "_FONT_CANDIDATES", [])
-    assert client.post(URL + "/pdf", json=CASH).status_code == 503
+    monkeypatch.setenv("TIM_TEAM_FONT_CACHE", str(tmp_path))
+    assert client.post(URL + "/pdf", json=CASH).content.startswith(b"%PDF")
 
 
 @pytest.mark.parametrize("body", [CASH, GAP, MED, PFIN], ids=lambda b: b["page"])
 def test_local_pdf(client, body):
-    if not any(Path(path).is_file() for path in client_pdf._FONT_CANDIDATES if path):
-        pytest.skip("Needs local CJK font")
     response = client.post(URL + "/pdf", json={**body, "client": "陳生"})
     assert response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF")
