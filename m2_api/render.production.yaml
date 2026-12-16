@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# New Blueprint → Blueprint Path: m2_api/render.production.yaml
+# NOT m2_api/render.yaml (staging) and NOT the root Polar render.yaml.
+# Creates PAID Postgres (backups). Confirm charges before Deploy Blueprint.
+services:
+  - type: web
+    name: m2-workspace
+    runtime: python
+    region: singapore
+    plan: starter
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      python -m pip install -r m2_api/requirements.txt &&
+      npm --prefix web ci --include=dev &&
+      npm --prefix web run build
+    startCommand: python -m m2_api.production
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.13"
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: M2_DATABASE_URL
+        fromDatabase:
+          name: m2-postgres
+          property: connectionString
+
+databases:
+  - name: m2-postgres
+    databaseName: m2
+    region: singapore
+    plan: "0.1c-256mb"
+    postgresMajorVersion: "16"
+    ipAllowList: []
