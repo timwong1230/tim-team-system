@@ -1098,7 +1098,13 @@ def _activities_to_plain_rows(df) -> list[dict]:
 
 def show_notification_banner(rows, current_user):
     """Inline banner only — avoid @st.dialog (Cloud Oh-no crash risk)."""
-    with st.expander(f"團隊最新戰報 · {len(rows)} 則未讀", icon=":material/notifications:"):
+    banner = st.expander(
+        f"團隊戰報 · 最新 {len(rows)} 則未讀", icon=":material/notifications:",
+        key="_notif_panel", on_change="rerun",
+    )
+    if not banner.open:
+        return
+    with banner:
         for row in (rows or [])[:20]:
             st.info(
                 f"**{row.get('username', '')}** — {row.get('type', '')}\n\n"

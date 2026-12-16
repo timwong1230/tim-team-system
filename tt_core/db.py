@@ -233,15 +233,17 @@ def warm_home_cache(*, leader: bool) -> None:
     names = ["activities", "followups", "monthly_fyc", "iris_sync_log"]
     if leader:
         names.append("system_settings")
-    meta = cache_store.get_status()["sheets"]
-    cold = [name for name in names if (age := _cache_age(meta.get(name, {}))) is None
-            or age >= CACHE_TTL_SEC]
-    if not cold:
-        return
-    book = get_spreadsheet()
-    if not book:
-        return
     try:
+        meta = cache_store.get_status()["sheets"]
+        cold = [
+            name for name in names
+            if (age := _cache_age(meta.get(name, {}))) is None or age >= CACHE_TTL_SEC
+        ]
+        if not cold:
+            return
+        book = get_spreadsheet()
+        if not book:
+            return
         # Quoted worksheet names select the whole sheet, even with named ranges.
         response = book.values_batch_get([f"'{name}'" for name in cold])
         for name, result in zip(cold, response["valueRanges"], strict=True):

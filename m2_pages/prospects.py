@@ -162,6 +162,12 @@ def page_prospect_list():
 
     @st.fragment
     def _render_add_sales(as_prefix):
+        # Fragment interactions skip the app shell; keep its idle policy in effect.
+        from tt_core.auth_persist import idle_expired, touch_activity
+
+        if idle_expired():
+            st.rerun()
+        touch_activity()
         st.caption("新增成功後會自動清空欄位，表格會維持打開方便連續輸入。")
         aq = st.selectbox(
             "季度",
