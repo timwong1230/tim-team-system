@@ -159,3 +159,29 @@ def test_other_account_cannot_open_owner_profile(user, role):
         assert at.session_state["_menu_choice"] == "🏠 我的主頁"
     else:
         assert any("重新選擇" in w.value for w in at.warning)
+
+
+def test_prefilled_checkin_keeps_selected_case_and_non_scoring_outcome(monkeypatch):
+    import pandas as pd
+    from tt_core import cache_store, constants, db, write_queue
+
+    monkeypatch.setattr(db, "get_sheet", lambda _: None)
+    cache_store.save_sheet("followups", pd.DataFrame([
+        dict(id=rid, username="Demo", customer_id=cid, case_id=case, status="open",
+             person="陳先生", track=constants.TRACK_SALES, stage="Closing", next_date="2026-12-16")
+        for rid, cid, case in [("1", "first", "a"), ("2", "second", "b")]
+    ]))
+    at = AppTest.from_file(_APP)
+    for key, value in dict(logged_in=True, user="Demo", role="Member", avatar="",
+                           _ci_case=("second", "b"), _menu_choice="📝 打卡 Check-in").items():
+        at.session_state[key] = value
+    at.run()
+    assert at.selectbox(key="ci_pick_做數_0").value == "b"
+    at.selectbox(key="ci_type_做數_0").select("未能聯絡").run()
+    at.text_input(key="ci_next_0").input("再致電")
+    at.form_submit_button[0].click().run()
+    assert not at.exception
+    events = [item for item in write_queue.pending() if item["sheet"] in ("activities", "followups")]
+    assert [(e["sheet"], e["action"]) for e in events] == [("followups", "INSERT"), ("followups", "UPDATE")]
+    assert events[0]["data"]["outcome"] == "未能聯絡"
+    assert events[0]["data"]["case_id"] == "b" and events[1]["row_id"] == "2"
