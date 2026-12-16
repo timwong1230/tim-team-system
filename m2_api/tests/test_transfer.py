@@ -5,7 +5,6 @@ import subprocess
 import sys
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from pathlib import Path
 from uuid import uuid4
 
 import pytest

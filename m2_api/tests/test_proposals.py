@@ -1,6 +1,7 @@
 """Offline proposal API checks; no database, Sheets or remote font resolver."""
 
 import base64
+from pathlib import Path
 import sys
 
 from fastapi import FastAPI
