@@ -1,7 +1,6 @@
 """Offline proposal API checks; no database, Sheets or remote font resolver."""
 
 import base64
-from pathlib import Path
 import sys
 
 from fastapi import FastAPI
@@ -10,6 +9,7 @@ import pymupdf
 import pytest
 
 from m2_api import proposals
+from tt_core import client_pdf
 
 
 @pytest.fixture
@@ -20,7 +20,8 @@ def client(monkeypatch):
             pytest.fail("attempted a legacy Sheets lookup")
 
     monkeypatch.setitem(sys.modules, "tt_core.data", NoSheets)
-    monkeypatch.setattr(proposals.client_pdf, "urlopen", lambda *a, **kw: pytest.fail("font download"))
+    monkeypatch.setattr(client_pdf, "urlopen", lambda *a, **kw: pytest.fail("font download"))
+    monkeypatch.setattr(proposals, "get_quarterly_catalog", proposals.proposal_offers.default_catalog)
     app = FastAPI()
     app.include_router(proposals.router, prefix="/api")
     app.dependency_overrides[proposals.current_user] = lambda: {"username": "Demo"}
@@ -111,15 +112,14 @@ def test_official_values_and_withdrawal_timeline(client):
     assert "pdf_base64" not in plan
 
 
-def test_real_pdf_and_no_remote_font_fallback(client, monkeypatch):
-    fonts = proposals.client_pdf._FONT_CANDIDATES
-    if any(p and Path(p).is_file() for p in fonts):
-        response = client.post("pdf", json=MEDICAL)
-        assert response.headers["content-type"] == "application/pdf"
-        assert "attachment" in response.headers["content-disposition"]
-        with pymupdf.open(stream=response.content, filetype="pdf") as doc:
-            assert len(doc) >= 3
-            assert "Demo" in doc[0].get_text()
-            assert "5,745" in doc[1].get_text()
-    monkeypatch.setattr(proposals.client_pdf, "_FONT_CANDIDATES", [])
-    assert client.post("pdf", json=MEDICAL).status_code == 503
+def test_real_pdf_and_no_remote_font_fallback(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(client_pdf, "_FONT_CANDIDATES", [])
+    monkeypatch.setenv("TIM_TEAM_FONT_CACHE", str(tmp_path))
+    response = client.post("pdf", json=MEDICAL)
+    assert response.headers["content-type"] == "application/pdf"
+    assert "attachment" in response.headers["content-disposition"]
+    with pymupdf.open(stream=response.content, filetype="pdf") as doc:
+        assert len(doc) >= 3
+        assert "Demo" in doc[0].get_text()
+        assert "測試" in doc[0].get_text()
+        assert "5,745" in doc[1].get_text()

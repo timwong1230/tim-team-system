@@ -71,6 +71,19 @@ def test_manager_summary_not_private_records(workspace):
     assert result["team"][0]["due"] == 3
 
 
+def test_proposals_reflect_the_shared_quarterly_catalog(workspace):
+    client, connect = workspace
+    assert sign_in(client).status_code == 200
+    quarter = client.get("/api/resources/offers").json()["quarter"]
+    with connect() as db:
+        db.execute("""INSERT INTO m2_quarterly_offers(id,title,detail,kind,quarter)
+                      VALUES ('demo','易衛您','測試折扣 10%%','customer',%s)""", (quarter,))
+    response = client.post("/api/proposals/preview", json={
+        "kind": "full_protection", "age": 30, "gender": "男", "medical_id": "veasy", "medical_level": "標準",
+    })
+    assert response.json()["sections"][0]["promo"]["detail"] == "測試折扣 10%"
+
+
 def test_stale_tab_cannot_use_new_account(workspace):
     client, _ = workspace
     assert sign_in(client, "Tim").status_code == 200

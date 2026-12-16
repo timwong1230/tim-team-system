@@ -119,6 +119,8 @@ def build_protection_proposal(
     life_pay_term: int | None = None,
     life_annual_hkd: float | None = None,
     fx: float = FX_DEFAULT,
+    offer_catalog: dict[str, Any] | None = None,
+    offer_quarter: str | None = None,
 ) -> dict[str, Any]:
     """Assemble a Full Protection proposal payload."""
     sections: list[dict[str, Any]] = []
@@ -332,7 +334,7 @@ def build_protection_proposal(
     from tt_core.proposal_offers import attach_offer_to_section
 
     for s in sections:
-        attach_offer_to_section(s)
+        attach_offer_to_section(s, catalog=offer_catalog, quarter=offer_quarter)
 
     summary_rows = []
     for s in sections:
@@ -379,6 +381,8 @@ def build_saving_proposal(
     withdraw_years: int | None = None,
     withdraw_usd: float | None = None,
     illustration: dict[str, Any] | None = None,
+    offer_catalog: dict[str, Any] | None = None,
+    offer_quarter: str | None = None,
 ) -> dict[str, Any]:
     prod = get_product("saving", saving_id)
     gaps: list[str] = []
@@ -544,7 +548,7 @@ def build_saving_proposal(
     ]
     from tt_core.proposal_offers import attach_offer_to_section
 
-    attach_offer_to_section(sections[0])
+    attach_offer_to_section(sections[0], catalog=offer_catalog, quarter=offer_quarter)
     return {
         "kind": "saving",
         "title": title,

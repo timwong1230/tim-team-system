@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -9,14 +10,16 @@ import subprocess
 import sys
 from threading import BoundedSemaphore
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from tt_core import client_pdf, medical_finance, proposal, proposal_offers, proposal_pdf
+from tt_core import medical_finance, proposal, proposal_offers, proposal_pdf
 from tt_core.yingju_angles import SELLING_ANGLES
 
 from .auth import current_user
+from .resources import get_quarterly_catalog
 
 router = APIRouter(prefix="/proposals", dependencies=[Depends(current_user)])
 MAX_PDF = 3 * 1024 * 1024
@@ -24,13 +27,10 @@ MAX_ENCODED = MAX_PDF * 4 // 3
 _parse_slot = BoundedSemaphore(1)
 
 
-def _local_offers(quarter=None):
-    return proposal_offers.default_catalog(quarter or proposal_offers.current_quarter_key(), "customer")
-
-
-# Configure once for this FastAPI process. The legacy default looks up Sheets
-# through tt_core.data; don't temporarily swap a shared loader per request.
-proposal_offers._load_customer_catalog = _local_offers
+def _offers():
+    # Use one consistent snapshot for every product in a quote.
+    quarter = proposal_offers.current_quarter_key(datetime.now(ZoneInfo("Asia/Hong_Kong")).date())
+    return {"offer_quarter": quarter, "offer_catalog": get_quarterly_catalog(quarter, "customer")}
 
 
 def _medical_options(product):
@@ -138,7 +138,7 @@ def _protection(draft):
                     and draft.medical_deductible not in options.get("deductibles", [])
                     or product["premium_source"] == "table" and draft.medical_annual_hkd is not None):
                 raise HTTPException(422, "請核對醫療保障級別、自付費同保費來源。")
-    return proposal.build_protection_proposal(**args, include_life=bool(draft.life_id))
+    return proposal.build_protection_proposal(**args, include_life=bool(draft.life_id), **_offers())
 
 
 def _parse_illustration(raw):
@@ -210,7 +210,7 @@ def _build(draft=Depends(_read_draft)):
           or ("annual_hkd" in args) != (product["currency"] == "HKD")
           or ("annual_usd" in args) != (product["currency"] == "USD")):
         raise HTTPException(422, "請按產品貨幣輸入年供。")
-    return proposal.build_saving_proposal(**args)
+    return proposal.build_saving_proposal(**args, **_offers())
 
 
 @router.post("/preview")
@@ -222,9 +222,6 @@ def preview(plan=Depends(_build)):
 def pdf(plan=Depends(_build), user=Depends(current_user)):
     if not plan["ready"]:
         raise HTTPException(422, "請先補齊保費同保障資料。")
-    # Do not allow the legacy font resolver to download a fallback.
-    if not any(path and Path(path).is_file() for path in client_pdf._FONT_CANDIDATES):
-        raise HTTPException(503, "暫時未有中文字體，請聯絡管理員。")
     content = proposal_pdf.build_proposal_pdf(plan, agent=user["username"])
     return Response(content, media_type="application/pdf", headers={
         "Content-Disposition": 'attachment; filename="proposal.pdf"',
