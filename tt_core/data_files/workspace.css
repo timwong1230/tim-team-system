@@ -153,11 +153,69 @@
 }
 .tt-connection[data-status="ok"]::before { background: var(--ok); }
 .tt-connection[data-status="degraded"]::before { background: #da8434; }
-.stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
-  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 25; background: var(--bg);
-  padding-block: 6px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+
+/* Phone only: keep Streamlit's scrollport (including sticky chat) above the
+   dock. The native header, sidebar and dialog overlays stay above it. */
+.stMain:has(.st-key-tt-mobile-nav) {
+  --dock-height: calc(68px + env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - var(--dock-height));
 }
-.st-key-tt-mobile-nav button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.stMain .block-container:has(.st-key-tt-mobile-nav) {
+  padding-top: calc(3.25rem + env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: 1.5rem !important;
+}
+.stApp:has(.st-key-tt-mobile-nav) [data-testid="stExpandSidebarButton"] { background: var(--surface); }
+.stMain:has(.st-key-tt-mobile-nav) [data-testid="stBottomBlockContainer"] { padding-block: 8px 12px; }
+.stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
+  position: fixed; inset: auto 0 0; height: var(--dock-height); z-index: 100;
+  background: var(--surface); border-top: 1px solid var(--line);
+  box-shadow: 0 -5px 18px #1027450a;
+  padding: 5px max(6px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(6px, env(safe-area-inset-left, 0px));
+}
+.stApp .st-key-tt-mobile-nav {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 4px; max-width: 560px; margin-inline: auto;
+}
+.st-key-tt-mobile-nav button, [class*="st-key-phone_top_nav_btn_"] button {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.stApp .st-key-tt-mobile-nav :is(.stButton, .stPopover) button[kind] {
+  height: 56px; padding: 0; border: none; border-radius: 14px;
+  color: var(--muted); background: transparent;
+}
+.stApp .st-key-tt-mobile-nav button [data-has-shortcut] {
+  flex-direction: column; align-items: center; gap: 2px;
+}
+.stApp .st-key-tt-mobile-nav button [data-has-shortcut] > span:first-child { width: 42px; height: 26px; }
+.stApp .st-key-tt-mobile-nav button [data-testid="stIconMaterial"] { font-size: 23px; }
+.stApp .st-key-tt-mobile-nav button p { color: inherit; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.stApp .st-key-tt-mobile-nav .stPopover button > div > [aria-hidden="true"] { display: none; }
+.stApp .st-key-tt-mobile-nav :is(.stButton, .stPopover) button:is([kind="primary"],[aria-expanded="true"],:active) {
+  color: var(--gold-deep); background: var(--gold-soft);
+}
+.stApp .st-key-tt-mobile-nav button[kind="primary"] p { font-weight: 750; }
+.stApp .st-key-phone_tab_checkin button [data-has-shortcut] > span:first-child {
+  border-radius: 16px; color: #102745; background: var(--gold);
+}
+/* Streamlit mounts the More dialog outside .stApp. Keep long leader menus
+   scrollable within the native popover's viewport-aware height limit. */
+[data-testid="stPopoverBody"]:has([class*="st-key-phone_top_nav_btn_"]) {
+  width: min(300px, 92vw); padding: 10px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 18px; overscroll-behavior: contain;
+}
+[data-testid="stPopoverBody"]:has([class*="st-key-phone_top_nav_btn_"]) > .stVerticalBlock { gap: 3px; }
+[data-testid="stPopoverBody"]:has([class*="st-key-phone_top_nav_btn_"]) [data-testid="stCaptionContainer"] {
+  padding: 6px 12px; color: var(--muted); opacity: 1;
+}
+[class*="st-key-phone_top_nav_btn_"] .stButton > button {
+  min-height: 44px; color: var(--ink); background: transparent; border: none; border-radius: 10px;
+}
+[class*="st-key-phone_top_nav_btn_"] button > div { justify-content: flex-start; }
+[class*="st-key-phone_top_nav_btn_"] button:focus-visible { outline: 2px solid var(--focus); }
+[class*="st-key-phone_top_nav_btn_"] button[kind="primary"] {
+  background: var(--gold-soft); color: var(--gold-deep);
+}
 
 /* Login */
 .stMain .block-container:has(.st-key-login_shell) { max-width: 1020px; padding-top: max(4rem, calc(50svh - 259px)); }
@@ -235,8 +293,11 @@
 .tt-totals { grid-template-columns: 1fr 1fr auto; align-items: center; }
 .tt-totals div:last-child { color: var(--gold-deep); background: var(--gold-soft); padding: 8px 12px; border-radius: 8px; }
 
-/* Stack just the agenda and scorecard when an open sidebar leaves too little room. */
-.stMain .block-container:has(.st-key-home_banner) { container-type: inline-size; }
+/* Scope containment to the agenda row: a containing block around the entire
+   page can trap the fixed phone dock inside the scrolling content on iOS. */
+.stMain [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] :is(.tt-score, .tt-team)) {
+  container-type: inline-size;
+}
 @container (max-width: 690px) {
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is(.tt-score, .tt-team)) > [data-testid="stColumn"] {
     flex: 1 1 100%; width: 100%;
@@ -257,13 +318,6 @@
   .tt-totals div:last-child { grid-column: span 2; }
 }
 @media (max-width: 720px) {
-  .stMain .block-container:has(.st-key-tt-mobile-nav) { padding-top: 0; }
-  /* Leave the native sidebar toggle outside the sticky layer's hit area. */
-  .stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
-    margin-left: 44px; width: calc(100% - 44px); z-index: 999991;
-  }
-  .stApp:has([data-testid="stSidebar"][data-collapsed="false"]) [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) { z-index: 1; }
-  .stApp .st-key-tt-mobile-nav button { min-height: 44px; }
   .stMain .block-container:has(.st-key-login_shell) { max-width: 490px; padding-top: 2rem; }
   .tt-login-art { position: relative; inset: auto; padding: 25px; background: linear-gradient(90deg,#102745 5%, transparent 95%),var(--harbour) right bottom/auto 100% no-repeat,#102745; font-size: .84rem; }
   .stApp .tt-login-art h1 { font-size: 44px; padding: 24px 0 6px; }
