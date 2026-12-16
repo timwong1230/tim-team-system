@@ -78,3 +78,18 @@ jobs:
           curl --retry 15 --retry-delay 1 --retry-connrefused --silent --show-error \
             http://127.0.0.1:8020/api/session -o /dev/null
           python -m m2_api.browser_smoke
+      - name: Verify the single-service staging export with secure cookies
+        env:
+          M2_STAGING_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/m2_staging
+          PORT: "8022"
+          M2_DEMO_PORT: "8022"
+          M2_EXPECT_STAGING: "1"
+        run: |
+          NEXT_PUBLIC_M2_STAGING=1 npm --prefix web run build
+          python -c 'import os, psycopg; psycopg.connect(os.environ["M2_TEST_DATABASE_URL"], autocommit=True).execute("CREATE DATABASE m2_staging")'
+          export M2_STAGING_PASSWORD="$(openssl rand -hex 16)"
+          python -m m2_api.staging &
+          curl --retry 15 --retry-delay 1 --retry-all-errors --fail --silent --show-error \
+            http://127.0.0.1:8022/healthz -o /dev/null
+          curl -fsSI http://127.0.0.1:8022/ -o /dev/null
+          M2_DEMO_PASSWORD="$M2_STAGING_PASSWORD" python -m m2_api.browser_smoke
