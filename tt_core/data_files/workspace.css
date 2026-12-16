@@ -258,9 +258,11 @@
 }
 @media (max-width: 720px) {
   .stMain .block-container:has(.st-key-tt-mobile-nav) { padding-top: 0; }
+  /* Leave the native sidebar toggle outside the sticky layer's hit area. */
   .stApp [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) {
-    padding-left: 44px; z-index: 999995;
+    margin-left: 44px; width: calc(100% - 44px); z-index: 999991;
   }
+  .stApp:has([data-testid="stSidebar"][aria-expanded="true"]) [data-testid="stLayoutWrapper"]:has(> .st-key-tt-mobile-nav) { z-index: 1; }
   .stApp .st-key-tt-mobile-nav button { min-height: 44px; }
   .stMain .block-container:has(.st-key-login_shell) { max-width: 490px; padding-top: 2rem; }
   .tt-login-art { position: relative; inset: auto; padding: 25px; background: linear-gradient(90deg,#102745 5%, transparent 95%),var(--harbour) right bottom/auto 100% no-repeat,#102745; font-size: .84rem; }
@@ -282,5 +284,6 @@
   .tt-due { padding: 4px 8px; font-size: .75rem; }
 }
 @media (max-width: 388px) {
-  .stApp :is(.st-key-home_banner,[class*="st-key-task_home_"]) .stButton [data-testid="stIconMaterial"] { display: none; }
+  .stApp :is(.st-key-home_banner,[class*="st-key-task_home_"]) .stButton span:has(> [data-testid="stIconMaterial"]) { display: none; }
+  .stApp .st-key-home_banner [data-testid="stHorizontalBlock"] { gap: 8px; }
 }
