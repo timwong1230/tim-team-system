@@ -41,6 +41,17 @@ OPTIONAL = {
     "coach_knowledge": {"doc_id", "title", "part", "pages", "text", "uploaded_by", "uploaded_at"},
     "system_settings": {"key", "value", "updated_at"},
 }
+KEYS = {
+    "m2_users": ("username",), "m2_cases": ("owner", "case_id"),
+    "m2_events": ("owner", "id"), "m2_fyc": ("owner", "month"),
+    "m2_coach_documents": ("id",), "m2_quarterly_offers": ("id",),
+    "m2_common_forms": ("id",), "m2_report_agents": ("username",), "m2_team_sc": ("year",),
+}
+EMPTY_ONLY = (
+    "m2_sessions", "m2_operations", "m2_admin_events", "m2_telegram_pending",
+    "m2_telegram_links", "m2_telegram_attempts", "m2_forms_folder", "m2_report_previews",
+    "m2_report_log", "m2_news",
+)
 
 
 class TransferError(Exception):
@@ -422,7 +433,7 @@ def insert_snapshot(conn, snapshot):
     from psycopg import sql
 
     tables = snapshot.tables()
-    names = [*tables, "m2_sessions", "m2_operations", "m2_admin_events"]
+    names = [*KEYS, *EMPTY_ONLY]
     with conn.cursor() as cur:
         # Fail closed if a policy could hide existing rows from the importer.
         cur.execute("SET LOCAL row_security = off")
@@ -452,20 +463,18 @@ def reconcile(conn, snapshot, *, check_hash=False):
     """
     from psycopg import sql
 
-    keys = {"m2_users": ("username",), "m2_cases": ("owner", "case_id"),
-            "m2_events": ("owner", "id"), "m2_fyc": ("owner", "month"),
-            "m2_coach_documents": ("id",), "m2_quarterly_offers": ("id",),
-            "m2_common_forms": ("id",), "m2_report_agents": ("username",), "m2_team_sc": ("year",)}
-    for table, expected in snapshot.tables().items():
+    tables = snapshot.tables()
+    for table, keys in KEYS.items():
+        expected = tables.get(table, {})
         sample = next(iter(expected.values()), {})
-        columns = [k for k in sample if check_hash or k != "password_hash"]
+        columns = [k for k in sample if check_hash or k != "password_hash"] or keys
         query = sql.SQL("SELECT {} FROM {}").format(
-            sql.SQL(", ").join(map(sql.Identifier, columns or keys[table])), sql.Identifier(table))
+            sql.SQL(", ").join(map(sql.Identifier, columns)), sql.Identifier(table))
         seen = 0
         for record in conn.execute(query):
             seen += 1
-            row = dict(zip(columns or keys[table], record))
-            parts = tuple(row[k] for k in keys[table])
+            row = dict(zip(columns, record))
+            parts = tuple(row[k] for k in keys)
             source = expected.get(parts[0] if len(parts) == 1 else parts)
             require(source and all(row[k] == source[k] for k in columns),
                     f"{table}: data mismatch; do not cut over")

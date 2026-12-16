@@ -314,6 +314,18 @@ def test_reject_unrelated_settings_and_staging(rows, tmp_path, monkeypatch, caps
     assert "only the team_sc" in err and PRIVATE not in err
 
 
+def test_optional_catalog_cannot_be_silently_merged_or_ignored(db, rows, tmp_path, capsys):
+    source = write(tmp_path, rows)
+    db.execute("INSERT INTO m2_team_sc VALUES (2026, 7)")
+    assert transfer.main(["import", source, "--apply"]) == 1
+    assert "not empty" in capsys.readouterr().err
+    db.execute("DELETE FROM m2_team_sc")
+    assert transfer.main(["import", source, "--apply"]) == 0
+    db.execute("INSERT INTO m2_team_sc VALUES (2026, 7)")
+    assert transfer.main(["verify", source]) == 1
+    assert "m2_team_sc: data mismatch" in capsys.readouterr().err
+
+
 def test_postgres_refuses_busy_or_incomplete_schema(db, rows, tmp_path):
     args = ["import", write(tmp_path, rows), "--apply"]
     with db.transaction():
