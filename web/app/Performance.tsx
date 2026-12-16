@@ -325,7 +325,7 @@ export default function Performance({ user, page }: Props) {
   }, [user.username, user.role, page, version]);
   const dashboard = page === "dashboard";
   return <div className={`stack ${s.root}`}>
-    <h1>{dashboard ? "團隊 Dashboard" : "龍虎榜"}</h1>
+    <h1>{dashboard ? "團隊業績" : "龍虎榜"}</h1>
     {saved && dashboard && <p role="status" className={s.good}>已儲存團隊數字。</p>}
     {error ? <div className="notice" role="alert">{error}
       <button onClick={() => setVersion(v => v+1)}>重試</button>
