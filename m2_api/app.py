@@ -17,13 +17,14 @@ from tt_core.constants import (
 )
 from tt_core.weekly_report import is_checkin_challenge_skipped
 
-from . import accounts, auth, cases
+from . import (accounts, auth, calculators, cases, intelligence, performance,
+               proposals, reminders, reports, resources)
 from .db import connection, lifespan
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.include_router(auth.router, prefix="/api")
-app.include_router(cases.router, prefix="/api")
-app.include_router(accounts.router, prefix="/api")
+for feature in (auth, cases, accounts, performance, calculators, proposals,
+                intelligence, reminders, reports, resources):
+    app.include_router(feature.router, prefix="/api")
 HK = ZoneInfo("Asia/Hong_Kong")
 
 
