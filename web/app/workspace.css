@@ -166,6 +166,7 @@ label input { font-weight:400; font-size:16px }
   .hero { background-image:linear-gradient(90deg,#102745 8%,transparent 90%),linear-gradient(0deg,#102745,transparent 50%),var(--harbour); background-size:cover,cover,auto 100% }
 }
 @media(max-width:760px) {
+  html { scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom)) }
   .shell { display:block }
   .rail,.crumb,.topline .btn,.navItem small { display:none }
   .main { padding:env(safe-area-inset-top) 16px calc(102px + env(safe-area-inset-bottom)) }
@@ -196,7 +197,7 @@ label input { font-weight:400; font-size:16px }
   .card { border-radius:17px; padding:16px }
   .taskTitle { gap:10px }
   .taskBody { margin-left:0; flex-wrap:wrap }
-  .taskBody p { flex:1 1 140px; font-size:14px }
+  .taskBody p { flex:1 1 140px; font-size:14px; text-wrap:pretty }
   .task { padding:16px 0 }
   .link,.lightBtn { min-height:44px }
   .teamRow { grid-template-columns:repeat(2,minmax(0,1fr)) }

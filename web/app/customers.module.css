@@ -113,7 +113,7 @@
   font-weight: 700;
   font-size: 1.12rem;
 }
-.avatar[data-recruit="true"] { background: var(--soft-gold); color: var(--gold); }
+.avatar[data-recruit="true"] { background: var(--soft-gold); color: var(--amber); }
 .identity { display: grid; gap: 3px; }
 .identity strong { font-size: 1.04rem; }
 .action {
