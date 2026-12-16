@@ -19,7 +19,6 @@ from tt_core import medical_finance, proposal, proposal_offers, proposal_pdf
 from tt_core.yingju_angles import SELLING_ANGLES
 
 from .auth import current_user
-from .resources import get_quarterly_catalog
 
 router = APIRouter(prefix="/proposals", dependencies=[Depends(current_user)])
 MAX_PDF = 3 * 1024 * 1024
@@ -28,6 +27,9 @@ _parse_slot = BoundedSemaphore(1)
 
 
 def _offers():
+    # Keep the resource library (including pandas) out of the bounded PDF worker.
+    from .resources import get_quarterly_catalog
+
     # Use one consistent snapshot for every product in a quote.
     quarter = proposal_offers.current_quarter_key(datetime.now(ZoneInfo("Asia/Hong_Kong")).date())
     return {"offer_quarter": quarter, "offer_catalog": get_quarterly_catalog(quarter, "customer")}

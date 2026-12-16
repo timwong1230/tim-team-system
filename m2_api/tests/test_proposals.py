@@ -22,7 +22,7 @@ def client(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "tt_core.data", NoSheets)
     monkeypatch.setattr(client_pdf, "urlopen", lambda *a, **kw: pytest.fail("font download"))
-    monkeypatch.setattr(proposals, "get_quarterly_catalog", proposals.proposal_offers.default_catalog)
+    monkeypatch.setattr("m2_api.resources.get_quarterly_catalog", proposals.proposal_offers.default_catalog)
     app = FastAPI()
     app.include_router(proposals.router, prefix="/api")
     app.dependency_overrides[proposals.current_user] = lambda: {"username": "Demo"}
