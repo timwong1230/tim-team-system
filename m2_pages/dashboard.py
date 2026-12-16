@@ -488,6 +488,8 @@ def render_recruit_cards(df: pd.DataFrame) -> None:
 
 
 def page_dashboard():
+    from tt_core.customer_ui import save
+
     st.markdown(f"## Dashboard · {st.session_state['user']}")
     if is_leader:
         with st.expander("每週戰報生成器（Leader）", expanded=False):
@@ -540,11 +542,8 @@ def page_dashboard():
                 key="team_sc_input",
             )
             if st.button("儲存 Team SC", type="primary", use_container_width=True):
-                if set_team_sc(float(sc_in)):
-                    st.toast(f"Team SC 已更新為 ${float(sc_in):,.0f}", icon="✅")
+                if save(lambda: set_team_sc(float(sc_in)), f"Team SC 已更新為 ${float(sc_in):,.0f}"):
                     st.rerun()
-                else:
-                    st.error("儲存失敗，請稍後再試")
 
     st.markdown("### Leaderboard")
     st.caption(
@@ -579,12 +578,11 @@ def page_dashboard():
                         key=f"mdrt_progress_{uname}",
                     )
                 if st.button("儲存全部暫時進度", type="primary", use_container_width=True):
-                    for uname in user_list:
-                        set_mdrt_progress(
-                            uname, float(st.session_state.get(f"mdrt_progress_{uname}", 0))
-                        )
-                    st.toast("MDRT 暫時進度已更新", icon="✅")
-                    st.rerun()
+                    def save_progress():
+                        for name in user_list:
+                            set_mdrt_progress(name, float(st.session_state[f"mdrt_progress_{name}"]))
+                    if save(save_progress, "MDRT 暫時進度已更新"):
+                        st.rerun()
 
         with st.expander("手動調整個人業績 / 招募（備用）"):
             st.caption("日常請用「業績報告同步」上傳 Daily / MDRT report。呢度只係後備人手修正。")
@@ -593,14 +591,12 @@ def page_dashboard():
             mth = c_b.selectbox("Month", [f"2026-{i:02d}" for i in range(1, 13)])
             amt = c_c.number_input("Amount", step=1000)
             if st.button("Save FYC"):
-                upd_fyc(tgt, mth, amt, source="manual")
-                st.toast("Saved!", icon="✅")
-                st.rerun()
+                if save(lambda: upd_fyc(tgt, mth, amt, source="manual"), "FYC 已更新"):
+                    st.rerun()
             st.divider()
             c_d, c_e = st.columns(2)
             tgt_r = c_d.selectbox("User", user_list, key="r1")
             rec = c_e.number_input("Recruits", step=1)
             if st.button("Save Recruit"):
-                upd_rec(tgt_r, rec)
-                st.toast("Saved!", icon="✅")
-                st.rerun()
+                if save(lambda: upd_rec(tgt_r, rec), "招募數字已更新"):
+                    st.rerun()
