@@ -36,10 +36,20 @@ def render_pipeline(owner: str | None, on_open) -> None:
         if selected is not None:
             rows = rows.loc[rows["username"].eq(selected)]
 
+    amounts = rows.groupby("group", observed=True)["fyc"].sum(min_count=1).dropna()
+    bars = ""
+    if not amounts.empty:
+        peak = amounts.max()
+        bars = "".join(
+            f'<div><span>{escape(stage)}</span><div><i style="width:{amount / peak:.2%}"></i></div>'
+            f'<b>${amount:,.0f}</b></div>' for stage, amount in amounts.items()
+        )
+        bars = f'<div class="tt-stages" aria-label="各階段預計 FYC">{bars}</div>'
     st.html(
+        '<div class="tt-pipeline">'
         f'<div class="tt-totals"><div>進行中<b>{len(rows)} 單</b></div>'
         f'<div>預計 FYC<b>{_total(rows)}</b></div>'
-        f'<div>可能卡關<b>{rows["stalled"].sum()} 單</b></div></div>'
+        f'<div>可能卡關<b>{rows["stalled"].sum()} 單</b></div></div>{bars}</div>'
     )
     st.caption(
         f"只計已填正數嘅預計 FYC（{rows['fyc'].notna().sum()}/{len(rows)} 單）。"
@@ -58,7 +68,7 @@ def render_pipeline(owner: str | None, on_open) -> None:
             limit_key = f"pipe_limit_{stage}"
             limit = st.session_state.get(limit_key, 8)
             for row in group.head(limit).itertuples():
-                name = f"{row.username} · 個案 {row.Index + 1}"
+                name = f"{row.username} · 個案 #{row.case_id[:6]}"
                 if not team:
                     name = str(row.name) if pd.notna(row.name) and row.name else "未填姓名"
                 meta = []

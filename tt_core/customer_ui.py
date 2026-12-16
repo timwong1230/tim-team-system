@@ -130,10 +130,12 @@ def render_customers():
                 mobile.go_menu("📋 準客戶名單")
         query = st.text_input("搜尋客戶或個案編號", placeholder="姓名或編號", icon=":material/search:")
         choice = st.segmented_control("狀態", ["全部", *STATUS.values()], default="全部",
-                                      label_visibility="collapsed")
+                                      key="crm_status", label_visibility="collapsed")
         if query.strip():
+            identifier = query.strip().lstrip("#")
             rows = rows[rows.name.str.contains(query.strip(), regex=False, case=False) |
-                        rows.case_id.str.contains(query.strip().lstrip("#"), regex=False, case=False)]
+                        rows.case_id.str.contains(identifier, regex=False, case=False) |
+                        rows.customer_id.str.contains(identifier, regex=False, case=False)]
         if choice and choice != "全部":
             rows = rows[rows.status.map(STATUS).eq(choice)]
         if rows.empty:
@@ -145,13 +147,17 @@ def render_customers():
         if len(rows) > size:
             page = st.selectbox("頁數", range(1, (len(rows) - 1) // size + 2))
         for _, r in rows.iloc[(page - 1) * size:page * size].iterrows():
-            with st.container(border=True, horizontal=True, vertical_alignment="center"):
-                label = f"{r['name']}　·　#{r.case_id[:6]}"
-                info = f"{case_progress(r)} · {STATUS.get(r.status, '未分類')} · {_date(r.next_date)}"
+            with st.container(key=f"crm_card_{r.case_id}", border=True, horizontal=True,
+                              vertical_alignment="center", gap="small"):
+                info = STATUS.get(r.status, "未分類")
+                if r.status == "open":
+                    info += f" · {_date(r.next_date)}"
                 if r.fyc:
-                    info += f" · 預計 FYC ${r.fyc:,.0f}"
-                st.html(f'<div class="tt-action"><strong>{escape(label)}</strong><br>'
-                        f'<small style="color:var(--muted)">{escape(info)}</small></div>')
+                    info += f" · FYC ${r.fyc:,.0f}"
+                st.html(f'<div class="tt-case"><strong>{escape(r["name"])}</strong>'
+                        f'<small>#{escape(r.case_id[:6])}</small>'
+                        f'<span>{escape(case_progress(r))}</span>'
+                        f'<small>{escape(info)}</small></div>')
                 if st.button("開啟", key=f"crm_open_{r.case_id}", icon=":material/arrow_forward:"):
                     open_profile(user, r.customer_id, r.case_id)
 
@@ -166,15 +172,16 @@ def _profile(user, row):
     event = next((r for r in dossier["followups"] if str(r["id"]) == row.followup_id), {})
     prospect = next((r for r in dossier["prospects"] if r["case_id"] == case), None)
     st.caption(f"Customer 360 · 客戶 #{cid[:6]} ／ 個案 #{case[:6]} · 只供本人查閱")
-    st.subheader(row["name"])
-    st.write(f"{case_progress(row)} · {STATUS.get(row.status, '未分類')}")
-    with st.container(border=True):
+    with st.container(border=True, key="crm_overview"):
+        st.html(f'<div class="tt-task"><div><strong>{escape(row["name"])}</strong>'
+                f'<small>{escape(case_progress(row))}</small></div>'
+                f'<div class="tt-due today">{STATUS.get(row.status, "未分類")}</div></div>')
         if row.status == "open":
             st.caption(f"下次跟進 · {_date(row.next_date)}")
             st.write(event.get("next_action") or "未安排下一步")
         if row.track == TRACK_SALES:
             st.metric("預計 FYC", f"${row.fyc:,.0f}" if row.fyc else "未填")
-        with st.container(horizontal=True):
+        with st.container(horizontal=True, gap="xsmall"):
             if st.button("記錄結果" if row.status == "open" else "新增跟進", type="primary"):
                 start_checkin(cid, case)
             if st.button("問 AI Tim"):

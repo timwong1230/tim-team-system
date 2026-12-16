@@ -9,7 +9,7 @@ def page_checkin():
 
     user = st.session_state["user"]
     st.markdown("## 打卡中心")
-    st.caption("只有計分活動會計入本週打卡。詳細筆記只喺你嘅客戶檔案顯示。")
+    st.caption("只計有分活動 · 詳細筆記只供本人查閱")
     tab_new, tab_hist = st.tabs(["立即打卡", "團隊動態"], key="ci_tabs", on_change="rerun")
 
     with tab_new:
@@ -31,6 +31,7 @@ def page_checkin():
             "軌道",
             track_options,
             horizontal=True,
+            label_visibility="collapsed",
             key="ci_track",
         )
         types = SALES_ACTIVITY_TYPES if track == TRACK_SALES else RECRUIT_ACTIVITY_TYPES
@@ -59,11 +60,11 @@ def page_checkin():
             st.caption("確認後會結束今次提醒。日後可以喺客戶中心再開跟進。")
         # New widget generation only on successful/queued submission.
         with st.form(f"checkin_pipeline_{generation}"):
-            left, right = st.columns(2)
             if selected is not None:
                 person = selected["name"]
-                left.caption(f"{person} · #{selected.case_id[:6]}")
+                right = st
             else:
+                left, right = st.columns(2)
                 person = left.text_input(person_label, placeholder="例如：陳生／陳太", key="ci_person")
             initial = selected.stage if selected is not None else ""
             stage = right.selectbox("現時階段", stages, index=stages.index(initial) if initial in stages else 0,
@@ -79,13 +80,13 @@ def page_checkin():
                     "跟進日期（必填）", value=datetime.date.today() + datetime.timedelta(days=3),
                     key=f"ci_follow_{generation}",
                 )
-            with st.expander("詳細打卡 · 更改今日日期或填寫 Fact Find"):
-                d = st.date_input("活動日期", value=datetime.date.today(), key=f"ci_date_{generation}")
-                factfind = st.text_area("Fact find background（15 條）", value=get_note_template(""),
-                                        height=228, key=f"ci_notes_{generation}")
             submitted = st.form_submit_button(
                 "確認打卡" if outcome in types else "確認記錄（不計分）", type="primary", width="stretch"
             )
+            with st.expander("詳細打卡 · 更改日期或填寫 Fact Find"):
+                d = st.date_input("活動日期", value=datetime.date.today(), key=f"ci_date_{generation}")
+                factfind = st.text_area("Fact find background（15 條）", value=get_note_template(""),
+                                        height=228, key=f"ci_notes_{generation}")
             if submitted:
                 if not str(person or "").strip():
                     st.error(f"請填寫{person_label}")

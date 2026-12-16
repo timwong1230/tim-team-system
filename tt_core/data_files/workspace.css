@@ -86,7 +86,8 @@
 .stApp button p { font-size: .94rem; font-weight: 550; }
 .stApp button:focus-visible { outline: 3px solid var(--focus) !important; outline-offset: 2px; }
 .stApp [data-testid="stExpander"] details, .stApp [data-testid="stForm"],
-.tt-score, .tt-team, .tt-totals, [class*="st-key-task_home_"] {
+.tt-score, .tt-team, .tt-totals, [class*="st-key-task_home_"],
+.stApp [class*="st-key-crm_card_"], .stApp .st-key-crm_overview, .tt-pipeline {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 15px;
@@ -293,6 +294,22 @@
 .tt-totals { grid-template-columns: 1fr 1fr auto; align-items: center; }
 .tt-totals div:last-child { color: var(--gold-deep); background: var(--gold-soft); padding: 8px 12px; border-radius: 8px; }
 
+/* Customer directory and sales breakdown */
+.stApp .st-key-crm_overview { padding: 18px; border-top: 3px solid var(--gold); }
+.stApp .st-key-crm_overview button { padding-inline: 10px; }
+.tt-case { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; overflow-wrap: anywhere; }
+.tt-case small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tt-case span { font-size: .88rem; }
+.tt-pipeline .tt-totals { border: 0; box-shadow: none; }
+.tt-stages { margin: 0 20px; padding: 16px 0; border-top: 1px solid var(--line); }
+.tt-stages > div {
+  display: grid; grid-template-columns: minmax(6rem, 22%) 1fr auto;
+  align-items: center; gap: 12px; font-size: .85rem; padding: 4px 0;
+}
+.tt-stages b { min-width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.tt-stages div div { border-radius: 8px; background: var(--tint); }
+.tt-stages i { display: block; height: 8px; border-radius: 8px; background: var(--focus); }
+
 /* Scope containment to the agenda row: a containing block around the entire
    page can trap the fixed phone dock inside the scrolling content on iOS. */
 .stMain [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] :is(.tt-score, .tt-team)) {
@@ -318,6 +335,17 @@
   .tt-totals div:last-child { grid-column: span 2; }
 }
 @media (max-width: 720px) {
+  .stApp .st-key-crm_status button { padding-inline: clamp(4px, 2vw, 12px); min-height: 40px; }
+  .stApp .st-key-crm_status button p { font-size: .83rem; }
+  .stApp [class*="st-key-crm_card_"] { flex-wrap: nowrap; padding: 12px; }
+  .stApp [class*="st-key-crm_card_"] > [data-testid="stElementContainer"]:has(.tt-case) {
+    flex: 1 1 0%; min-width: 0;
+  }
+  .tt-case span { flex-basis: 100%; }
+  .tt-case small { font-size: .78rem; }
+  .stApp [class*="st-key-crm_card_"] button { padding-inline: 9px; }
+  .stApp .st-key-crm_overview button p { font-size: .86rem; }
+  .stApp [class*="st-key-checkin_pipeline_"] [data-testid="stVerticalBlock"] { gap: .65rem; }
   .stMain .block-container:has(.st-key-login_shell) { max-width: 490px; padding-top: 2rem; }
   .tt-login-art { position: relative; inset: auto; padding: 25px; background: linear-gradient(90deg,#102745 5%, transparent 95%),var(--harbour) right bottom/auto 100% no-repeat,#102745; font-size: .84rem; }
   .stApp .tt-login-art h1 { font-size: 44px; padding: 24px 0 6px; }
