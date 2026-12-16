@@ -90,6 +90,20 @@ def test_receipts_aggregate_nested_and_mixed_results(sheet):
     assert db.read_data("activities").id.tolist() == ["online", "offline"]
 
 
+def test_ordered_checkin_cannot_retire_reminder_before_replacement(monkeypatch):
+    ws = FakeWS(["id", "status"], [["old", "open"]])
+    with db.track_writes(ordered=True) as receipt:
+        monkeypatch.setattr(db, "get_sheet", lambda _: None)
+        db.run_query_gs("INSERT", "followups", {"id": "new", "status": "open"})
+        monkeypatch.setattr(db, "get_sheet", lambda _: ws)
+        db.run_query_gs("UPDATE", "followups", {"status": "done"}, row_id="old")
+    assert receipt.status == "queued"
+    assert ws.rows[1] == ["old", "open"]
+    assert db.flush_pending_writes(force=True)["done"] == 2
+    assert ws.rows[1][:2] == ["old", "done"]
+    assert ws.rows[2][:2] == ["new", "open"]
+
+
 @pytest.mark.parametrize("replay", [False, True])
 def test_append_committed_before_timeout_is_not_repeated(sheet, monkeypatch, replay):
     append = sheet.append_row

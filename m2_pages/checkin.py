@@ -97,10 +97,11 @@ def page_checkin():
                 else:
                     try:
                         op = st.session_state.setdefault("_ci_operation", dict(
-                            operation_id=customers.new_id(), recorded_at=str(datetime.datetime.now())
+                            operation_id=customers.new_id(), recorded_at=str(datetime.datetime.now()),
+                            **customer_ui.links(selected),
                         ))
                         result = add_pipeline_checkin(
-                            user, **op, **customer_ui.links(selected),
+                            user, **op,
                             act_date=d,
                             act_type=outcome if outcome in types else "",
                             outcome=outcome, status=status,

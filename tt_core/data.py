@@ -340,7 +340,8 @@ def add_pipeline_checkin(
         next_date=next_date or "—",
         factfind=factfind,
     )
-    with track_writes() as receipt:
+    # If an insert is queued, never close its predecessor in Sheets ahead of it.
+    with track_writes(ordered=True) as receipt:
         if act_type:
             ok = add_act(username, act_date, act_type, "", timestamp=now, id=op, **links)
             if not ok and receipt.status != "queued":

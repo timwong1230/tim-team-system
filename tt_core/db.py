@@ -53,6 +53,7 @@ CORE_SHEETS = [
 @dataclass
 class WriteReceipt:
     status: str = "synced"
+    ordered: bool = False
 
 
 _RECEIPTS: ContextVar[tuple[WriteReceipt, ...]] = ContextVar("write_receipts", default=())
@@ -61,9 +62,9 @@ _UUID_SHEETS = {"activities", "prospects", "followups"}
 
 
 @contextmanager
-def track_writes():
-    """Collect the worst outcome of writes in this scope, including nested ones."""
-    receipt = WriteReceipt()
+def track_writes(*, ordered: bool = False):
+    """Collect the worst outcome; ordered groups queue all steps after the first delay."""
+    receipt = WriteReceipt(ordered=ordered)
     token = _RECEIPTS.set((*_RECEIPTS.get(), receipt))
     try:
         yield receipt
@@ -470,6 +471,8 @@ def run_query_gs(action: str, sheet_name: str, data_dict: dict | None = None, ro
         try:
             if prior:  # Never send a newer edit ahead of its queued insert/update.
                 raise RuntimeError("等候同一筆資料嘅較早操作同步")
+            if any(r.ordered and r.status == "queued" for r in _RECEIPTS.get()):
+                raise RuntimeError("等候同一項操作嘅較早步驟同步")
             ws = get_sheet(sheet_name)
             if not ws:
                 raise RuntimeError("Sheets 連線失敗")
