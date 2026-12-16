@@ -151,7 +151,15 @@ def manage(body: Manage, user=Depends(leader)):
     name = body.username
     temp = None
     with connection() as db:
-        target = db.execute("SELECT * FROM m2_users WHERE username=%s FOR UPDATE", (name,)).fetchone()
+        # Serialize overlapping changes so two managers cannot suspend each other.
+        rows = db.execute("""SELECT username,active,role,demo_created,must_change
+                             FROM m2_users WHERE username IN (%s,%s)
+                             ORDER BY username COLLATE "C" FOR UPDATE""", (user["username"], name))
+        accounts = {row["username"]: row for row in rows}
+        actor = accounts.get(user["username"])
+        if not actor or not actor["active"] or actor["must_change"] or actor["role"] != "Leader":
+            raise HTTPException(403, "請重新登入。")
+        target = accounts.get(name)
         if not target:
             raise HTTPException(404, "搵唔到帳戶。")
         if (protected(target) or target["role"] == "Guest" or name.casefold() in RESERVED

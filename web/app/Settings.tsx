@@ -100,6 +100,7 @@ function Accounts() {
         ? await api<{temporary:string}>("/admin/accounts", "POST", {username,role})
         : await api<{temporary:string|null}>("/admin/manage", "POST", {username,action});
       if (result.temporary) setIssued({name:username,password:result.temporary});
+      window.dispatchEvent(new Event("m2:refresh"));
       await load();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); window.scrollTo(0,0); }

@@ -96,13 +96,18 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
   }
   useEffect(() => {
     history.replaceState({}, "", location.pathname);
-    void refresh().catch(() => {});
+    const reloadSummary = () => { void refresh().catch(() => {}); };
+    reloadSummary();
     const back = (event: PopStateEvent) => {
       setView(event.state?.key === historyKey ? event.state.workspace : { page: "home" });
       setMore(false);
     };
     window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
+    window.addEventListener("m2:refresh", reloadSummary);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("m2:refresh", reloadSummary);
+    };
   }, []);
   useEffect(() => {
     if (more) drawer.current?.showModal();
