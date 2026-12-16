@@ -155,10 +155,12 @@
 .tt-connection[data-status="ok"]::before { background: var(--ok); }
 .tt-connection[data-status="degraded"]::before { background: #da8434; }
 
-/* Phone only: keep Streamlit's scrollport (including sticky chat) above the
-   dock. The native header, sidebar and dialog overlays stay above it. */
+/* Community Cloud's "Manage app" floats over the bottom 44px outside the
+   app. Share that space with the iOS inset instead of adding both heights.
+   The scrollport (including sticky chat) must end above the entire dock. */
 .stMain:has(.st-key-tt-mobile-nav) {
-  --dock-height: calc(68px + env(safe-area-inset-bottom, 0px));
+  --dock-clearance: max(48px, env(safe-area-inset-bottom, 0px));
+  --dock-height: calc(68px + var(--dock-clearance));
   height: calc(100dvh - var(--dock-height));
 }
 .stMain .block-container:has(.st-key-tt-mobile-nav) {
@@ -171,7 +173,7 @@
   position: fixed; inset: auto 0 0; height: var(--dock-height); z-index: 100;
   background: var(--surface); border-top: 1px solid var(--line);
   box-shadow: 0 -5px 18px #1027450a;
-  padding: 5px max(6px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(6px, env(safe-area-inset-left, 0px));
+  padding: 5px max(6px, env(safe-area-inset-right, 0px)) var(--dock-clearance) max(6px, env(safe-area-inset-left, 0px));
 }
 .stApp .st-key-tt-mobile-nav {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 import sys
 from pathlib import Path
 
@@ -177,3 +178,15 @@ def test_phone_dock_reserves_space_and_blocks_text_selection():
     assert "100dvh - var(--dock-height)" in styles
     assert "-webkit-user-select: none" in styles
     assert "-webkit-touch-callout: none" in styles
+
+
+def test_cloud_manage_app_clearance_is_shared_by_nav_and_scrollport():
+    """The host can cover the last 44px even when the iPhone inset is zero."""
+    from tt_core.styles import CUSTOM_CSS as styles
+
+    clearance = re.search(r"--dock-clearance:\s*max\((\d+)px,\s*env\(safe-area-inset-bottom", styles)
+    assert clearance and int(clearance[1]) >= 44
+    assert "--dock-height: calc(68px + var(--dock-clearance))" in styles
+    dock = styles.split(":has(> .st-key-tt-mobile-nav) {", 1)[1].split("}", 1)[0]
+    assert "height: var(--dock-height)" in dock
+    assert re.search(r"padding: [^;]*var\(--dock-clearance\)", dock)
