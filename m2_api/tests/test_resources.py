@@ -217,7 +217,8 @@ def test_selected_package_summary_and_offline_pdf(client, monkeypatch):
     assert len(packages["gates"]) == 4 and packages["companies"]["fwd"]["is_home"]
     assert c.post(url, json={"companies": ["fwd"]}).status_code == 422
     summary = c.post(url, json=dict(companies=["aia"], prospect="Alex")).json()["summary"]
-    assert "AIA" in summary and "Alex" in summary and user["username"] in summary and "宏利" not in summary
+    assert "Alex" in summary and user["username"] in summary
+    assert "友邦 AIA（" in summary and packages["companies"]["manulife"]["package"] not in summary
     body = dict(page="recruit", client="Alex", text=summary)
     if any(Path(p).is_file() for p in r.client_pdf._FONT_CANDIDATES if p):
         assert c.post(ROOT + "/report", json=body).content.startswith(b"%PDF")
