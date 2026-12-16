@@ -39,6 +39,14 @@ def connection():
     return _pool.connection()
 
 
+def install(conn):
+    """Install the base schema before the additive feature DDL in one transaction."""
+    conn.execute(SCHEMA.read_text(encoding="utf-8"))
+    for feature in sorted(SCHEMA.parent.glob("*.sql")):
+        if feature != SCHEMA:
+            conn.execute(feature.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     with psycopg.connect(dsn()) as db:
-        db.execute(SCHEMA.read_text(encoding="utf-8"))
+        install(db)

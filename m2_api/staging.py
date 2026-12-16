@@ -38,7 +38,7 @@ def initialize(conn, password):
     if not conn.execute("SELECT to_regnamespace('m2_sandbox')").fetchone()[0]:
         conn.execute("CREATE SCHEMA m2_sandbox")
         conn.execute("SET LOCAL search_path = m2_sandbox")
-        conn.execute(db.SCHEMA.read_text(encoding="utf-8"))
+        db.install(conn)
         with TemporaryDirectory() as folder:
             demo.generate(Path(folder), password)
             transfer.insert_snapshot(conn, transfer.Snapshot(Path(folder)))
@@ -48,14 +48,18 @@ def initialize(conn, password):
 
     if not conn.execute("SELECT 1 FROM m2_sandbox.m2_demo_seed_v1").fetchone():
         raise RuntimeError("Not an initialized sandbox")
-    rows = conn.execute("SELECT username, password_hash FROM m2_sandbox.m2_users").fetchall()
+    conn.execute("SET LOCAL search_path = m2_sandbox")
+    db.install(conn)
+    rows = conn.execute("SELECT username, password_hash FROM m2_sandbox.m2_users WHERE NOT demo_created").fetchall()
     if {row[0] for row in rows} != {"Tim", "Mia", "Ken", "Manager"}:
         raise RuntimeError("Unexpected staging accounts")
-    for username, stored in rows:
-        if not passwords.verify_password(stored, password):
+    if any(not passwords.verify_password(stored, password) for _, stored in rows):
+        for username, _ in rows:
             conn.execute("""UPDATE m2_sandbox.m2_users SET password_hash=%s, failed_attempts=0
                             WHERE username=%s""", (passwords.hash_password(password), username))
-            conn.execute("DELETE FROM m2_sandbox.m2_sessions WHERE username=%s", (username,))
+        # A rotated sandbox password also ends access for extra test accounts.
+        conn.execute("UPDATE m2_sandbox.m2_users SET active=false WHERE demo_created")
+        conn.execute("DELETE FROM m2_sandbox.m2_sessions")
 
 
 def create_app():

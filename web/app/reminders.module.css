@@ -1,0 +1,12 @@
+.preview {
+  background:var(--tint); border-radius:12px; padding:14px;
+  font-size:15px; overflow-wrap:anywhere;
+}
+.preview + .preview { margin-top:10px }
+.preview strong { color:var(--navy); font-size:14px }
+.preview p { margin-top:5px; white-space:pre-line }
+.actions { display:flex; flex-wrap:wrap; gap:10px }
+.actions > * { min-height:44px }
+@media(max-width:480px) {
+  .actions > * { flex:1 0 100% }
+}

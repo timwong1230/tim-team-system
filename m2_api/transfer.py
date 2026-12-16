@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import csv
+import hashlib
 import os
 import re
 import sys
@@ -12,6 +13,7 @@ from datetime import datetime, time
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import NAMESPACE_URL, uuid5
 from zoneinfo import ZoneInfo
 
 from tt_core import passwords
@@ -32,6 +34,24 @@ REQUIRED = {
     "followups": {"username", "id", "track", "person", "status"},
     "monthly_fyc": {"username", "month", "amount"},
 }
+OPTIONAL = {
+    "quarterly_offers": {"id", "quarter", "kind", "title"},
+    "common_forms": {"id", "title", "filename", "drive_file_id"},
+    "iris_agent_map": {"username", "iris_code"},
+    "coach_knowledge": {"doc_id", "title", "part", "pages", "text", "uploaded_by", "uploaded_at"},
+    "system_settings": {"key", "value", "updated_at"},
+}
+KEYS = {
+    "m2_users": ("username",), "m2_cases": ("owner", "case_id"),
+    "m2_events": ("owner", "id"), "m2_fyc": ("owner", "month"),
+    "m2_coach_documents": ("id",), "m2_quarterly_offers": ("id",),
+    "m2_common_forms": ("id",), "m2_report_agents": ("username",), "m2_team_sc": ("year",),
+}
+EMPTY_ONLY = (
+    "m2_sessions", "m2_operations", "m2_admin_events", "m2_telegram_pending",
+    "m2_telegram_links", "m2_telegram_attempts", "m2_forms_folder", "m2_report_previews",
+    "m2_report_log", "m2_news",
+)
 
 
 class TransferError(Exception):
@@ -115,7 +135,7 @@ def read_sheet(directory, sheet, consume):
             reader = csv.reader(src, strict=True)
             headers = [h.strip() for h in next(reader, [])]
             require(len(headers) == len(set(headers))
-                    and REQUIRED[sheet] <= set(headers) <= set(SHEET_SCHEMAS[sheet]),
+                    and (REQUIRED | OPTIONAL)[sheet] <= set(headers) <= set(SHEET_SCHEMAS[sheet]),
                     "missing, unknown or duplicate columns")
             for cells in reader:
                 if not any(v.strip() for v in cells):
@@ -123,7 +143,7 @@ def read_sheet(directory, sheet, consume):
                 require(len(cells) == len(headers) and not any("\0" in v for v in cells),
                         "invalid CSV row")
                 row = dict.fromkeys(SHEET_SCHEMAS[sheet], "")
-                row.update((k, v if k in {"note", "factfind", "coverage"} else v.strip())
+                row.update((k, v if k in {"note", "factfind", "coverage", "text"} else v.strip())
                            for k, v in zip(headers, cells))
                 consume(row)
     except TransferError as exc:
@@ -145,6 +165,7 @@ class Snapshot:
         self.events = {}
         self.activities = {}
         self.fyc = {}
+        self.extra = {}
         self.today = datetime.now(HK).date()
         read_sheet(directory, "users", self.read_users)
         require(self.users, "users.csv: no accounts")
@@ -153,6 +174,10 @@ class Snapshot:
         self.read_owned(directory, "followups", self.read_followups)
         require(not self.ties, "followups.csv: ambiguous latest reminder")
         self.read_owned(directory, "monthly_fyc", self.read_monthly_fyc)
+        for sheet in OPTIONAL:
+            if (directory / f"{sheet}.csv").exists():
+                read_sheet(directory, sheet, getattr(self, "read_" + sheet))
+        self.finish_documents()
         for key, (event, customer_id) in self.activities.items():
             if event["case_id"]:
                 case = self.cases.get((event["owner"], event["case_id"]))
@@ -195,6 +220,7 @@ class Snapshot:
         hashed, change = credentials(row["password"], row["must_change"])
         self.users[owner] = dict(username=owner, role=role, password_hash=hashed,
                                  must_change=change, active=active,
+                                 avatar=row["avatar"], team=row["team"], last_read=row["last_read"],
                                  recruit=number(row["recruit"] or "0", integer=True))
 
     def case(self, row, sheet, name, track):
@@ -208,6 +234,7 @@ class Snapshot:
             owner=owner, customer_id=customer, case_id=case_id, track=track, name=name,
             status="open", stage="", next_date=None, next_action="", updated_at=None,
             factfind="", coverage="", selling_products="", proposal_url="", fyc=0,
+            year=None, quarter=None, recruit_category="",
         ))
         require(case["customer_id"] == customer and case["track"] == track,
                 "conflicting customer or track")
@@ -219,9 +246,12 @@ class Snapshot:
         self.prospect_keys.add(key)
         created = timestamp(row["created_at"])
         if row["year"]:
-            require(1 <= number(row["year"], integer=True) <= 9999, "invalid year")
+            case["year"] = number(row["year"], integer=True)
+            require(1 <= case["year"] <= 9999, "invalid year")
         if row["quarter"]:
-            require(1 <= number(row["quarter"], integer=True) <= 4, "invalid quarter")
+            case["quarter"] = number(row["quarter"], integer=True)
+            require(1 <= case["quarter"] <= 4, "invalid quarter")
+        case["recruit_category"] = row["recruit_category"]
         url = row["proposal_url"]
         if url:
             parts = urlsplit(url)
@@ -306,13 +336,78 @@ class Snapshot:
         if month not in {IRIS_YTD_MONTH_KEY, MDRT_PROGRESS_MONTH_KEY}:
             require(re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) and month[:4] != "0000",
                     "invalid month")
-        timestamp(row["updated_at"])
         require((owner, month) not in self.fyc, "duplicate owner/month")
-        self.fyc[owner, month] = dict(owner=owner, month=month, amount=number(row["amount"]))
+        self.fyc[owner, month] = dict(owner=owner, month=month, amount=number(row["amount"]),
+                                      source=row["source"], updated_at=timestamp(row["updated_at"]))
+
+    def add(self, table, key, **fields):
+        rows = self.extra.setdefault(table, {})
+        require(key and key not in rows, "missing or duplicate identifier")
+        rows[key] = fields
+
+    def read_quarterly_offers(self, row):
+        require(row["quarter"] in {"Q1", "Q2", "Q3", "Q4"} and
+                row["kind"] in {"customer", "agent"} and row["title"], "invalid offer")
+        row.update(sort=number(row["sort"] or "0", integer=True), updated_at=timestamp(row["updated_at"]))
+        self.add("m2_quarterly_offers", row["id"], **row)
+
+    def read_common_forms(self, row):
+        drive_id = row["drive_file_id"]
+        require(row["title"] and row["filename"] and re.fullmatch(r"[a-zA-Z0-9_-]+", drive_id),
+                "invalid Drive form")
+        require(all(r["drive_file_id"] != drive_id for r in self.extra.get("m2_common_forms", {}).values()),
+                "duplicate Drive form")
+        row.update(size_bytes=number(row["size_bytes"] or "0", integer=True),
+                   uploaded_at=timestamp(row["uploaded_at"]), category=row["category"] or "其他",
+                   mime=row["mime"] or "application/octet-stream")
+        self.add("m2_common_forms", row["id"], **row)
+
+    def read_iris_agent_map(self, row):
+        user, code = row["username"], row["iris_code"].upper()
+        require(self.users.get(user, {}).get("role") == "Member" and re.fullmatch("[A-Z0-9_-]{1,40}", code),
+                "invalid member or agent code")
+        require(all(r["code"] != code for r in self.extra.get("m2_report_agents", {}).values()),
+                "duplicate agent code")
+        self.add("m2_report_agents", user, username=user, code=code)
+
+    def read_system_settings(self, row):
+        # Never carry over arbitrary settings, bot links or service credentials.
+        require(row["key"] == "team_sc", "export only the team_sc row")
+        updated = timestamp(row["updated_at"])
+        amount = number(row["value"].removeprefix("HK$").removeprefix("$").strip())
+        require(updated and amount >= 0, "invalid Team SC or missing date")
+        self.add("m2_team_sc", updated.year, year=updated.year, amount=amount)
+
+    def read_coach_knowledge(self, row):
+        key = uuid5(NAMESPACE_URL, "m2:knowledge:" + row["doc_id"])
+        part = number(row["part"], integer=True)
+        metadata = dict(id=key, title=row["title"], pages=number(row["pages"], integer=True),
+                        uploaded_by=row["uploaded_by"], uploaded_at=timestamp(row["uploaded_at"]))
+        require(row["doc_id"] and 0 < len(row["title"]) <= 120 and metadata["pages"]
+                and metadata["uploaded_by"] in self.users and metadata["uploaded_at"]
+                and part and row["text"].strip(), "invalid document part")
+        doc = self.extra.setdefault("m2_coach_documents", {}).setdefault(key, dict(parts={}, **metadata))
+        require(part not in doc["parts"] and all(doc[k] == v for k, v in metadata.items()),
+                "duplicate or conflicting document part")
+        doc["parts"][part] = row["text"]
+
+    def finish_documents(self):
+        digests = set()
+        total = 0
+        for doc in self.extra.get("m2_coach_documents", {}).values():
+            parts = doc.pop("parts")
+            require(max(parts) == len(parts), "coach_knowledge.csv: missing part")
+            text = "\n\n".join(parts[i] for i in sorted(parts))
+            digest = hashlib.sha256(text.encode()).hexdigest()
+            total += len(text)
+            require(50 <= len(text) <= 250000 and total <= 1000000 and digest not in digests,
+                    "coach_knowledge.csv: duplicate or invalid document size")
+            digests.add(digest)
+            doc.update(body=text, digest=digest)
 
     def tables(self):
         return {"m2_users": self.users, "m2_cases": self.cases,
-                "m2_events": self.events, "m2_fyc": self.fyc}
+                "m2_events": self.events, "m2_fyc": self.fyc, **self.extra}
 
 
 def connect():
@@ -320,7 +415,12 @@ def connect():
 
     url = os.getenv("M2_DATABASE_URL", "").strip()
     require(url, "set M2_DATABASE_URL")
-    return psycopg.connect(url)
+    require(not os.getenv("M2_STAGING_DATABASE_URL"), "transfer not available in staging")
+    conn = psycopg.connect(url)
+    if conn.info.dbname == "m2_staging":
+        conn.close()
+        raise TransferError("transfer not available in staging")
+    return conn
 
 
 def apply(snapshot):
@@ -333,7 +433,7 @@ def insert_snapshot(conn, snapshot):
     from psycopg import sql
 
     tables = snapshot.tables()
-    names = [*tables, "m2_sessions", "m2_operations"]
+    names = [*KEYS, *EMPTY_ONLY]
     with conn.cursor() as cur:
         # Fail closed if a policy could hide existing rows from the importer.
         cur.execute("SET LOCAL row_security = off")
@@ -351,6 +451,34 @@ def insert_snapshot(conn, snapshot):
                 sql.SQL(", ").join(map(sql.Placeholder, columns)))
             cur.executemany(query, rows.values())
             require(cur.rowcount == len(rows), "unexpected inserted row count")
+    reconcile(conn, snapshot, check_hash=True)
+
+
+def reconcile(conn, snapshot, *, check_hash=False):
+    """Check each owner's projected records, not just team totals.
+
+    During import compare the actual hashes. A separate run may have generated
+    fresh salts from plaintext cells, so never compare those new hashes later.
+    Do not put a key, name or value in validation errors.
+    """
+    from psycopg import sql
+
+    tables = snapshot.tables()
+    for table, keys in KEYS.items():
+        expected = tables.get(table, {})
+        sample = next(iter(expected.values()), {})
+        columns = [k for k in sample if check_hash or k != "password_hash"] or keys
+        query = sql.SQL("SELECT {} FROM {}").format(
+            sql.SQL(", ").join(map(sql.Identifier, columns)), sql.Identifier(table))
+        seen = 0
+        for record in conn.execute(query):
+            seen += 1
+            row = dict(zip(columns, record))
+            parts = tuple(row[k] for k in keys)
+            source = expected.get(parts[0] if len(parts) == 1 else parts)
+            require(source and all(row[k] == source[k] for k in columns),
+                    f"{table}: data mismatch; do not cut over")
+        require(seen == len(expected), f"{table}: count mismatch; do not cut over")
 
 
 # Explicit reporting projection: no credentials, private notes or client details.
@@ -397,14 +525,23 @@ def main(argv=None):
     load = commands.add_parser("import", allow_abbrev=False)
     load.add_argument("directory", type=Path)
     load.add_argument("--apply", action="store_true", help="write to an initialized empty database")
+    commands.add_parser("verify").add_argument("directory", type=Path)
     commands.add_parser("export").add_argument("directory", type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.command == "import":
+        if args.command in ("import", "verify"):
             snapshot = Snapshot(args.directory)
-            if args.apply:
+            if args.command == "verify":
+                with connect() as conn:
+                    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                    conn.execute("SET LOCAL row_security = off")
+                    reconcile(conn, snapshot)
+                action = "verified"
+            elif args.apply:
                 apply(snapshot)
-            action = "applied" if args.apply else "dry run"
+                action = "applied"
+            else:
+                action = "dry run"
             counts = {k: len(v) for k, v in snapshot.tables().items()}
         else:
             counts = export(args.directory)

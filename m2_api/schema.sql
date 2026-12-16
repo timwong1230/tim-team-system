@@ -10,6 +10,10 @@ CREATE TABLE IF NOT EXISTS m2_users (
     recruit integer NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS m2_user_login ON m2_users (lower(username));
+ALTER TABLE m2_users ADD COLUMN IF NOT EXISTS team text NOT NULL DEFAULT '';
+ALTER TABLE m2_users ADD COLUMN IF NOT EXISTS avatar text NOT NULL DEFAULT '';
+ALTER TABLE m2_users ADD COLUMN IF NOT EXISTS last_read text NOT NULL DEFAULT '';
+ALTER TABLE m2_users ADD COLUMN IF NOT EXISTS demo_created boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS m2_sessions (
     token_hash text PRIMARY KEY,
@@ -40,6 +44,9 @@ CREATE TABLE IF NOT EXISTS m2_cases (
 );
 CREATE INDEX IF NOT EXISTS m2_agenda ON m2_cases (owner, next_date) WHERE status='open';
 CREATE INDEX IF NOT EXISTS m2_customer ON m2_cases (owner, customer_id);
+ALTER TABLE m2_cases ADD COLUMN IF NOT EXISTS year integer;
+ALTER TABLE m2_cases ADD COLUMN IF NOT EXISTS quarter integer CHECK (quarter BETWEEN 1 AND 4);
+ALTER TABLE m2_cases ADD COLUMN IF NOT EXISTS recruit_category text NOT NULL DEFAULT '';
 
 -- A scored activity and its private follow-up are one atomic event. An
 -- unlinked historic activity can still contribute to weekly counts.
@@ -67,6 +74,8 @@ CREATE TABLE IF NOT EXISTS m2_fyc (
     amount numeric(16,2) NOT NULL,
     PRIMARY KEY (owner,month)
 );
+ALTER TABLE m2_fyc ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT '';
+ALTER TABLE m2_fyc ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS m2_operations (
     owner text NOT NULL REFERENCES m2_users,
@@ -75,4 +84,12 @@ CREATE TABLE IF NOT EXISTS m2_operations (
     case_id text NOT NULL,
     PRIMARY KEY (owner,id),
     FOREIGN KEY (owner,case_id) REFERENCES m2_cases DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE IF NOT EXISTS m2_admin_events (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    actor text NOT NULL REFERENCES m2_users,
+    account text NOT NULL REFERENCES m2_users,
+    action text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now()
 );

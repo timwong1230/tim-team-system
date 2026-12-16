@@ -1,0 +1,42 @@
+.root { overflow-wrap:anywhere }
+.root summary { padding:11px 0; color:var(--navy); font-weight:650; font-size:15px }
+.root button,.root a { min-height:44px }
+.panel { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+.panel > p:global(.sub) { margin:0 }
+.panel label,.panel input,.panel select { min-width:0 }
+.panel input[type=file] { max-width:100%; font-size:14px }
+.panel select {
+  border:1px solid var(--line); background:var(--surface); border-radius:10px;
+  width:100%; min-height:46px; padding:8px; font-size:16px; text-overflow:ellipsis;
+}
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.actions button[aria-pressed=true] { background:var(--navy); color:var(--surface) }
+.composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px }
+.practice,.document,.reply,.story + .story { border-top:1px solid var(--line) }
+.practice > div { padding:14px; background:var(--bg); border-radius:12px }
+.consent { grid-template-columns:22px minmax(0,1fr); gap:10px; align-items:start }
+.consent input { min-height:0; height:21px; margin:1px 0; accent-color:var(--teal) }
+.reply { padding-block:16px; font-size:15px }
+.reply small { color:var(--amber) }
+.text {
+  white-space:pre-wrap; line-height:1.7; padding:14px; background:var(--tint);
+  border-radius:12px; margin-top:10px; user-select:text;
+}
+.extract { padding-left:14px; border-left:3px solid var(--gold); white-space:pre-wrap }
+.document { padding-top:12px; font-size:15px }
+.document button { flex:none; width:44px; color:var(--danger) }
+.notice { background:var(--soft-gold); border-radius:10px; padding:12px; color:var(--amber); font-size:14px }
+.root .stories { padding-block:0 }
+.story > summary { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:18px 0 }
+.story > summary::-webkit-details-marker { display:none }
+.story[open] > summary svg { transform:rotate(180deg) }
+.story small { color:var(--teal); display:block; margin-bottom:5px; font-size:13px }
+.story strong { color:var(--ink); font-size:17px }
+.story .text { margin:0 0 14px; font-size:15px }
+.story[open] { padding-bottom:18px }
+.story .actions + p { margin-top:10px }
+@media(max-width:600px) {
+  .actions > button,.actions > a { padding-inline:10px; flex:auto }
+  .story .actions > * { flex:1 1 40% }
+  .story strong { font-size:16px }
+}

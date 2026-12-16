@@ -177,12 +177,13 @@ def find_customer_offer(
     annual_hkd: float | None = None,
     pay_term: int | None = None,
     quarter: str | None = None,
+    catalog: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Look up current-quarter customer offer for a proposal product."""
     tokens = PRODUCT_OFFER_TOKENS.get(str(product_id) or "")
     if not tokens:
         return None
-    cat = _load_customer_catalog(quarter)
+    cat = _load_customer_catalog(quarter) if catalog is None else catalog
     scored: list[tuple[int, dict[str, str]]] = []
     for sec in cat.get("sections") or []:
         cols = [str(c) for c in (sec.get("columns") or [])]
@@ -221,7 +222,7 @@ def find_customer_offer(
     return out
 
 
-def attach_offer_to_section(section: dict[str, Any]) -> dict[str, Any]:
+def attach_offer_to_section(section: dict[str, Any], *, catalog=None, quarter=None) -> dict[str, Any]:
     """Mutate section with promo block when a customer offer matches."""
     opts = section.get("options") or {}
     ded = opts.get("deductible")
@@ -241,6 +242,8 @@ def attach_offer_to_section(section: dict[str, Any]) -> dict[str, Any]:
         deductible=ded,
         annual_hkd=float(section.get("premium_annual_hkd") or 0),
         pay_term=pay_term,
+        catalog=catalog,
+        quarter=quarter,
     )
     if promo:
         section["promo"] = promo

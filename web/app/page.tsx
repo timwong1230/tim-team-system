@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowRight, ChartNoAxesCombined, ChevronRight, Ellipsis, ExternalLink, House,
-  KeyRound, LogOut, Plus, RotateCw, Sparkles, Target, UserRound, Users, X,
+  ArrowLeft, ArrowRight, ChevronRight, Ellipsis, ExternalLink, KeyRound, LogOut, Plus, RotateCw, X,
 } from "lucide-react";
-import Customers from "./Customers";
 import { api, ApiError, type User, type Case, type Overview } from "./client";
-import { Coach, Home, Plan, Sales, Team } from "./panels";
+import { Home, Plan, Sales, Team } from "./panels";
+import { admin, business, group, menu, pinned, resources, tools, ToolHub, type MenuKey } from "./Navigation";
 
-const menu = [
-  ["home", "我的主頁", House], ["list", "客戶中心", UserRound],
-  ["checkin", "打卡", Plus], ["coach", "AI Tim", Sparkles],
-  ["sales", "銷售進度", ChartNoAxesCombined], ["plan", "MDRT 試算", Target],
-  ["team", "團隊總覽", Users],
-] as const;
-export type Page = typeof menu[number][0] | "detail" | "new";
+const Customers = lazy(() => import("./Customers"));
+const Performance = lazy(() => import("./Performance"));
+const Prospects = lazy(() => import("./Prospects"));
+const Calculators = lazy(() => import("./Calculators"));
+const Proposals = lazy(() => import("./Proposals"));
+const Reports = lazy(() => import("./Reports"));
+const Resources = lazy(() => import("./Resources"));
+const Intelligence = lazy(() => import("./Intelligence"));
+const Settings = lazy(() => import("./Settings"));
+
+export type Page = MenuKey | "detail" | "new";
 export type Navigate = (page: Page, id?: string) => void;
 const oldApp = "https://tim-team-system.streamlit.app/";
 const staging = process.env.NEXT_PUBLIC_M2_STAGING === "1";
@@ -63,19 +66,29 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
   const [view, setView] = useState<{ page: Page; id?: string }>({ page: "home" });
   const [more, setMore] = useState(false);
   const [data, setData] = useState<{ cases: Case[]; overview: Overview }>();
+  const [profile, setProfile] = useState<{avatar:string; team:string; protected:boolean}>();
+  const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const latest = useRef(0);
   const [historyKey] = useState(() => crypto.randomUUID());
   const active = view.page === "new" || view.page === "detail" ? "list" : view.page;
-  const pages = menu.filter(([key]) => key !== "team" || user.role === "Leader");
+  const parent = group(active);
+  const leader = user.role === "Leader";
+  const page = view.page;
+  const drawer = useRef<HTMLDialogElement>(null);
 
   async function refresh() {
     const id = ++latest.current;
     setLoading(true); setError("");
     try {
-      const [cases, overview] = await Promise.all([api<Case[]>("/cases"), api<Overview>("/overview")]);
-      if (latest.current === id) setData({ cases, overview });
+      const [cases, overview, account] = await Promise.all([
+        api<Case[]>("/cases"), api<Overview>("/overview"), api<NonNullable<typeof profile>>("/profile"),
+      ]);
+      if (latest.current === id) {
+        setData({ cases, overview });
+        setProfile(account);
+      }
     } catch (e) {
       if (latest.current === id) setError((e as Error).message);
       throw e;
@@ -83,14 +96,23 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
   }
   useEffect(() => {
     history.replaceState({}, "", location.pathname);
-    void refresh().catch(() => {});
+    const reloadSummary = () => { void refresh().catch(() => {}); };
+    reloadSummary();
     const back = (event: PopStateEvent) => {
       setView(event.state?.key === historyKey ? event.state.workspace : { page: "home" });
       setMore(false);
     };
     window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
+    window.addEventListener("m2:refresh", reloadSummary);
+    return () => {
+      window.removeEventListener("popstate", back);
+      window.removeEventListener("m2:refresh", reloadSummary);
+    };
   }, []);
+  useEffect(() => {
+    if (more) drawer.current?.showModal();
+    else drawer.current?.close();
+  }, [more]);
   const navigate: Navigate = (page, id) => {
     history.pushState({ key: historyKey, workspace: { page, id } }, "", `#${page}`);
     setMore(false); setView({ page, id }); window.scrollTo(0, 0);
@@ -99,23 +121,22 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
     try { await api("/logout", "POST"); expired(); }
     catch { setError("未能登出，請再試。"); setMore(false); }
   }
-  const navItems = pages.map(([key, label, Icon], i) =>
-    <button key={key} onClick={() => navigate(key)} aria-current={active === key ? "page" : undefined}
-      className={`navItem ${key}`}>
+  function navItem(key: MenuKey) {
+    const [label, Icon] = menu[key];
+    return <button key={key} onClick={() => navigate(key)} aria-current={active === key || parent === key ? "page" : undefined}
+      className={key === "checkin" ? "navItem checkin" : "navItem"}>
       <Icon size={20} strokeWidth={1.85}/><span>{label}</span>
-      {i === 0 && data && <small>{data.cases.filter(c => c.status === "open" && c.next_date && c.next_date <= data.overview.today).length}</small>}
-    </button>);
-  const extra = <>
-    {navItems.slice(4)}
-    {!staging && <>
-      <a className="navItem" target="_blank" rel="noopener noreferrer" href={oldApp}>
-        <ExternalLink size={18}/>原版工具與報表</a>
-      <p className="hint">計劃書、IRIS、Drive 等工具仍在原版，兩邊資料獨立。</p>
-    </>}
-  </>;
+      {key === "home" && data && <small>{data.cases.filter(c => c.status === "open" && c.next_date && c.next_date <= data.overview.today).length}</small>}
+    </button>;
+  }
+  function section(label:string, pages:readonly MenuKey[]) {
+    return <div className="menuGroup"><div className="eyebrow">{label}</div>{pages.map(navItem)}</div>;
+  }
   const account = <div className="identity">
-    <b className="initial">{user.username[0]}</b>
-    <div><strong>{user.username}</strong><small>{user.role === "Leader" ? "團隊經理" : "團隊成員"}</small></div>
+    <button className="profileLink" aria-label="個人設定" onClick={() => navigate("settings")}>
+      {profile?.avatar ? <img className="initial" src={profile.avatar} alt=""/> : <b className="initial">{user.username[0]}</b>}
+      <span><strong>{user.username}</strong><small>{leader ? "團隊經理" : "團隊成員"} · 設定</small></span>
+    </button>
     <button title="登出" aria-label="登出" onClick={logout}><LogOut size={19}/></button>
   </div>;
   const date = data && new Date(data.overview.today).toLocaleDateString("zh-HK",
@@ -124,24 +145,27 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
   return <div className="shell">
     <aside className="rail">
       <Logo />
-      <nav aria-label="主選單"><div className="eyebrow">工作空間</div>
-        {navItems.slice(0, 4)}
-        <div className="eyebrow">業務分析</div>{extra}
+      <nav aria-label="主選單">
+        {section("工作空間", pinned)}
+        {section("業務分析", business)}
+        {section("工具與資訊", ["tools","resources"])}
+        {leader && section("管理", admin)}
       </nav>
       {account}
     </aside>
     <main className="main">
       <div className="topline">
-        <div className="crumb">工作台<ChevronRight size={15}/><strong>{pages.find(([key]) => key === active)?.[1]}</strong></div>
+        <div className="crumb">工作台<ChevronRight size={15}/><strong>{menu[active][0]}</strong></div>
         <Logo />
         <span className="date">{date}</span>
-        <button disabled={loading} className="refresh" aria-label="重新整理" title="重新整理" onClick={() => void refresh().catch(() => {})}><RotateCw size={17}/></button>
+        <button disabled={loading} className="refresh" aria-label="重新整理" title="重新整理" onClick={() => void refresh().then(() => setRevision(v => v+1)).catch(() => {})}><RotateCw size={17}/></button>
         <button className="btn" onClick={() => navigate("checkin")}><Plus size={18}/>打卡</button>
       </div>
       {staging && <aside className="trialNotice"><strong>測試版</strong>只用模擬資料，請勿輸入真實客戶資料。</aside>}
       {error && <div className="notice" role="alert">{error} <button onClick={() => void refresh().catch(() => {})}>重試</button></div>}
       {!data && !error && <p role="status">載入工作台中…</p>}
-      {data && <>
+      {parent && <button className="link returnHub" onClick={() => navigate(parent)}><ArrowLeft size={16}/>{menu[parent][0]}</button>}
+      {data && profile && <Suspense fallback={<p role="status">載入功能中…</p>}>
         {view.page === "home" && <Home {...data} user={user} navigate={navigate}/>}
         {(view.page === "list" || view.page === "detail" || view.page === "new" || view.page === "checkin") &&
           <Customers cases={data.cases} today={data.overview.today} mode={view.page}
@@ -149,22 +173,36 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
         {view.page === "sales" && <Sales {...data} navigate={navigate}/>}
         {view.page === "plan" && <Plan overview={data.overview}/>}
         {view.page === "team" && user.role === "Leader" && <Team overview={data.overview}/>}
-        {view.page === "coach" && <Coach overview={data.overview}/>}
-      </>}
+        {(page === "tools" || page === "resources") && <ToolHub page={page} navigate={navigate}/>}
+        {page === "prospects" && <Prospects cases={data.cases} today={data.overview.today} navigate={navigate} refresh={refresh}/>}
+        {(page === "dashboard" || page === "ranking") && <Performance key={`${page}${revision}`} page={page} user={user}/>}
+        {(page === "cashflow" || page === "gap" || page === "medical" || page === "pfin") && <Calculators key={page} page={page}/>}
+        {page === "proposals" && <Proposals/>}
+        {(page === "coach" || page === "news") && <Intelligence key={page} page={page} user={user} overview={data.overview}/>}
+        {(page === "offers" || page === "forms" || page === "underwriting" || page === "recruit") &&
+           <Resources key={`${page}${revision}`} page={page} user={user}/>}
+        {page === "reports" && leader && <Reports/>}
+        {(page === "settings" || (leader && (page === "accounts" || page === "health"))) &&
+          <Settings key={page} page={page} user={user} profile={profile} avatar={avatar => setProfile({...profile,avatar})}/>}
+      </Suspense>}
     </main>
     <nav className="dock" aria-label="手機選單">
-      {navItems.slice(0, 4)}
+      {pinned.map(navItem)}
       <button className="navItem" aria-expanded={more} onClick={() => setMore(!more)}
-        aria-current={pages.slice(4).some(([key]) => key === active) ? "page" : undefined}>
+        aria-current={!pinned.some(key => key === active) ? "page" : undefined}>
         <Ellipsis size={20}/>更多
       </button>
     </nav>
-    {more && <div className="sheetBackdrop" onClick={() => setMore(false)}>
-      <section className="sheet" aria-label="更多功能" onClick={e => e.stopPropagation()}>
+    <dialog ref={drawer} className="sheetBackdrop" aria-label="更多功能" onClose={() => setMore(false)} onClick={() => setMore(false)}>
+      <section className="sheet" onClick={e => e.stopPropagation()}>
         <div className="between"><h2>更多功能</h2><button onClick={() => setMore(false)} aria-label="關閉"><X size={20}/></button></div>
-        {extra}{account}
+        {account}
+        {section("業務分析", business)}
+        {section("客戶工具", tools)}
+        {section("業務資源", resources)}
+        {leader && section("管理", admin)}
       </section>
-    </div>}
+    </dialog>
   </div>;
 }
 

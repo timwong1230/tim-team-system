@@ -42,7 +42,11 @@ def main():
         button("新增客戶").click()
         name = f"模擬客戶 {uuid4().hex[:8]}"
         page.get_by_placeholder("客戶或準增員姓名").fill(name)
-        page.locator("input[name=fyc]").fill("11234")
+        button("按年繳保費試算 FYC").click()
+        page.locator("input[name=premium_crisis_20]").fill("10000")
+        button("計算預計 FYC").click()
+        button("套用 FYC $5,500").click()
+        expect(page.locator("input[name=fyc]")).to_have_value("5500")
         button("建立客戶").click()
         expect(page.get_by_text("已新增客戶")).to_be_visible()
         button("編輯").click()
@@ -58,9 +62,24 @@ def main():
         button("客戶中心").click()
         page.get_by_role("searchbox").fill(name)
         page.get_by_text(name, exact=True).click()
-        for text in ["模擬保障", "+1 分", "約下次會面"]:
+        for text in ["模擬保障", "+1 分", "約下次會面", "危疾應援保 20pay $10,000"]:
             expect(page.get_by_text(text, exact=True)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+        # The full menu must fit on a phone without exposing leader-only controls.
+        drawer = page.get_by_role("dialog", name="更多功能")
+        button("更多").click()
+        expect(drawer.get_by_role("button", name="帳戶管理")).to_have_count(0)
+        expect(drawer.get_by_role("button", name="業績報告同步")).to_have_count(0)
+        for label in ("準客戶名單", "龍虎榜", "計劃書", "季度優惠", "常用表格", "招募工具", "每日新聞"):
+            expect(drawer.get_by_role("button", name=label, exact=True)).to_be_attached()
+        drawer.get_by_role("button", name="個人設定").click()
+        expect(page.get_by_role("heading", name="個人設定")).to_be_visible()
+        expect(page.get_by_text("加到手機主畫面")).to_be_visible()
+        button("我的主頁").click()
+        page.get_by_role("navigation", name="常用功能").get_by_role("button", name="客戶工具").click()
+        expect(page.get_by_role("heading", name="客戶工具")).to_be_visible()
+        expect(page.locator(".hub button")).to_have_count(6)
 
         other = context.new_page()
         other.goto(url)
@@ -73,6 +92,12 @@ def main():
         button("團隊總覽").click()
         expect(page.get_by_role("heading", name="Tim", level=2)).to_be_visible()
         expect(page.get_by_text(name)).to_have_count(0)
+        button("帳戶管理").click()
+        expect(page.get_by_text("現有帳戶", exact=False)).to_be_visible()
+        button("系統狀態").click()
+        expect(page.get_by_text("PostgreSQL 已連線")).to_be_visible()
+        if staging:
+            expect(page.get_by_text("測試版 · 外部服務已停用")).to_be_visible()
         button("登出").click()
         expect(button("登入工作台")).to_be_visible()
         assert not errors, errors

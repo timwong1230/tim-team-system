@@ -5,19 +5,19 @@ import json
 import re
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from tt_core.constants import (
     RECRUIT_ACTIVITY_TYPES, RECRUIT_STAGES, SALES_ACTIVITY_TYPES, SALES_STAGES,
-    TRACK_RECRUIT, TRACK_SALES,
+    TEMPLATE_FACTFIND, TRACK_RECRUIT, TRACK_SALES,
 )
 
 from .auth import current_user
@@ -39,6 +39,9 @@ class _CaseRoute(APIRoute):
                     "fyc": "FYC 請填寫非負數，最多 14 位整數同兩位小數。",
                     "operation_id": "操作編號無效，請重新整理再試。",
                     "version": "個案版本無效，請重新整理再試。",
+                    "year": "請填寫有效年份。",
+                    "quarter": "季度請揀 Q1 至 Q4。",
+                    "recruit_category": "招募類別請揀 Organic、IRP 或 MCV。",
                 }.get(field, "個案資料格式有誤，請檢查後再試。")
                 raise HTTPException(422, message) from None
 
@@ -83,6 +86,9 @@ class Operation(BaseModel):
 
 
 class Details(Operation):
+    year: Annotated[int, Field(strict=True, ge=1000, le=9999)] | None = None
+    quarter: Annotated[int, Field(strict=True, ge=1, le=4)] | None = None
+    recruit_category: Literal["", "Organic", "IRP", "MCV"] = ""
     factfind: str = ""
     coverage: str = ""
     proposal_url: str = Field(default="", max_length=4096)
@@ -177,15 +183,64 @@ def _check_stage(track, stage):
         raise HTTPException(422, "請選擇同軌道相符嘅階段。")
 
 
+def _check_category(track, category):
+    if category and track != TRACK_RECRUIT:
+        raise HTTPException(422, "只有招募個案可以填寫招募類別。")
+
+
+@router.get("/factfind-template")
+def factfind_template(user: User):
+    return {"template": TEMPLATE_FACTFIND}
+
+
+@router.get("/checkins")
+def checkins(user: User, year: Annotated[int | None, Query(ge=1, le=9999)] = None,
+             quarter: Annotated[int | None, Query(ge=1, le=4)] = None,
+             offset: Annotated[int, Query(ge=0, le=2147483647)] = 0):
+    """Private scored activity feed, including historic rows without a case."""
+    owner = user["username"]
+    with connection() as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        periods = db.execute(
+            """SELECT extract(year FROM act_date)::int AS year,
+                      extract(quarter FROM act_date)::int AS quarter,
+                      count(*) AS total, sum(points) AS points
+               FROM m2_events WHERE owner=%s AND points IS NOT NULL GROUP BY 1, 2""",
+            (owner,),
+        ).fetchall()
+        items = db.execute(
+            """SELECT e.id, e.case_id, c.name, e.act_date, e.outcome, e.points, e.note
+               FROM m2_events e LEFT JOIN m2_cases c USING (owner, case_id)
+               WHERE e.owner=%(owner)s AND e.points IS NOT NULL
+                 AND (%(year)s::int IS NULL OR extract(year FROM e.act_date)=%(year)s)
+                 AND (%(quarter)s::int IS NULL OR extract(quarter FROM e.act_date)=%(quarter)s)
+               ORDER BY e.act_date DESC, e.created_at DESC, e.id DESC LIMIT 20 OFFSET %(offset)s""",
+            {"owner": owner, "year": year, "quarter": quarter, "offset": offset},
+        ).fetchall()
+        selected = [p for p in periods if (not year or p["year"] == year)
+                    and (not quarter or p["quarter"] == quarter)]
+        return {
+            "years": sorted({p["year"] for p in periods}, reverse=True),
+            "total": sum(p["total"] for p in selected),
+            "points": sum(p["points"] for p in selected),
+            "items": items,
+        }
+
+
 @router.get("/cases")
 def list_cases(user: User):
     with connection() as db:
-        return db.execute(
+        rows = db.execute(
             """SELECT case_id, customer_id, name, track, stage, status, fyc, next_action,
-                      next_date, updated_at, version
+                      next_date, updated_at, version, year, quarter, recruit_category
                FROM m2_cases WHERE owner=%s ORDER BY updated_at DESC NULLS LAST, case_id""",
             (user["username"],),
         ).fetchall()
+        # Keep the existing summary shape for cases without prospect metadata.
+        for row in rows:
+            if not (row["year"] or row["quarter"] or row["recruit_category"]):
+                del row["year"], row["quarter"], row["recruit_category"]
+        return rows
 
 
 @router.get("/cases/{case_id}")
@@ -203,6 +258,16 @@ def get_case(case_id: CaseId, user: User):
         ).fetchone()
         if not row:
             raise HTTPException(404, "搵唔到個案。")
+        if row["selling_products"].lstrip().startswith("{"):
+            from tt_core.commission import PRODUCT_BY_KEY, normalize_others, products_summary
+            try:
+                data = json.loads(row["selling_products"])
+                others = data.pop("_other", [])
+                if (data.keys() <= PRODUCT_BY_KEY.keys() and isinstance(others, list)
+                        and len(normalize_others(others)) == len(others)):
+                    row["product_summary"] = products_summary(data, others=others)
+            except (TypeError, ValueError):
+                pass  # Free-text notes remain editable as originally entered.
         return row
 
 
@@ -210,6 +275,7 @@ def get_case(case_id: CaseId, user: User):
 def create_case(body: NewCase, user: User):
     owner = user["username"]
     _check_stage(body.track, body.stage)
+    _check_category(body.track, body.recruit_category)
     if not body.name.strip():
         raise HTTPException(422, "請填寫客戶名稱。")
     if bool(body.next_action.strip()) != bool(body.next_date):
@@ -225,11 +291,13 @@ def create_case(body: NewCase, user: User):
             raise HTTPException(404, "搵唔到客戶。")
         db.execute(
             """INSERT INTO m2_cases (owner, case_id, customer_id, name, track, stage, fyc,
-                                     next_action, next_date, factfind, coverage, proposal_url, selling_products)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                     next_action, next_date, factfind, coverage, proposal_url, selling_products,
+                                     year, quarter, recruit_category)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (owner, case_id, body.customer_id or uuid4().hex, body.name.strip(), body.track,
              body.stage, body.fyc, body.next_action.strip(), body.next_date, body.factfind,
-             body.coverage, body.proposal_url, body.selling_products),
+             body.coverage, body.proposal_url, body.selling_products,
+             body.year, body.quarter, body.recruit_category),
         )
         return {"case_id": case_id}
 
@@ -243,15 +311,21 @@ def edit_case(case_id: CaseId, body: EditCase, user: User):
     with connection() as db:
         _, replay = _reserve(db, owner, "edit", body, case_id)
         if not replay:
-            _lock_case(db, owner, case_id, body.version)
+            track = _lock_case(db, owner, case_id, body.version)
+            _check_category(track, body.recruit_category)
             db.execute(
                 """UPDATE m2_cases SET version=version+1, updated_at=now(),
                        fyc=COALESCE(%s, fyc), factfind=COALESCE(%s, factfind),
                        coverage=COALESCE(%s, coverage), proposal_url=COALESCE(%s, proposal_url),
-                       selling_products=COALESCE(%s, selling_products)
+                       selling_products=COALESCE(%s, selling_products),
+                       year=CASE WHEN %s THEN %s ELSE year END,
+                       quarter=CASE WHEN %s THEN %s ELSE quarter END,
+                       recruit_category=COALESCE(%s, recruit_category)
                    WHERE owner=%s AND case_id=%s""",
                 (changes.get("fyc"), changes.get("factfind"), changes.get("coverage"),
-                 changes.get("proposal_url"), changes.get("selling_products"), owner, case_id),
+                 changes.get("proposal_url"), changes.get("selling_products"),
+                 "year" in changes, body.year, "quarter" in changes, body.quarter,
+                 changes.get("recruit_category"), owner, case_id),
             )
         return {"case_id": case_id}
 

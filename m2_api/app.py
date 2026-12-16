@@ -2,27 +2,31 @@
 
 from dataclasses import asdict
 from datetime import datetime, timedelta
+import json
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg import OperationalError
 from pydantic import BaseModel, Field
 
-from tt_core import coach_tim, sales_insights as insights
+from tt_core import coach_tim, commission, sales_insights as insights
 from tt_core.constants import (
     IRIS_YTD_MONTH_KEY, MDRT_PROGRESS_MONTH_KEY, MDRT_TARGET, Q1_TARGET, WEEKLY_MIN_ACTS,
 )
 from tt_core.weekly_report import is_checkin_challenge_skipped
 
-from . import auth, cases
+from . import (accounts, auth, calculators, cases, intelligence, performance,
+               proposals, reminders, reports, resources)
 from .db import connection, lifespan
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.include_router(auth.router, prefix="/api")
-app.include_router(cases.router, prefix="/api")
+for feature in (auth, cases, accounts, performance, calculators, proposals,
+                intelligence, reminders, reports, resources):
+    app.include_router(feature.router, prefix="/api")
 HK = ZoneInfo("Asia/Hong_Kong")
 
 
@@ -77,6 +81,41 @@ def agenda(db, user, today):
         FROM m2_cases WHERE owner=%s AND status='open' AND next_date<=%s
         ORDER BY next_date, updated_at, case_id
     """, (user["username"], today + timedelta(days=7))).fetchall()
+
+
+Premium = Annotated[float, Field(gt=0, le=999_999_999, strict=True)]
+
+
+class OtherProduct(BaseModel):
+    name: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    premium: Premium
+    rate: float = Field(gt=0, le=100, strict=True)
+
+
+class Deal(BaseModel):
+    premiums: dict[str, Premium] = Field(default_factory=dict, max_length=len(commission.PRODUCT_CATALOG))
+    others: list[OtherProduct] = Field(default_factory=list, max_length=20)
+
+
+@app.post("/api/commission")
+def estimate(body: Deal, user=Depends(auth.current_user)):
+    """Preview only: the user explicitly applies a quote to their editable case."""
+    if body.premiums.keys() - commission.PRODUCT_BY_KEY.keys():
+        raise HTTPException(422, "有產品已不在目錄，請核對後再試。")
+    with connection() as db:
+        ytd = metrics(db, user, datetime.now(HK).date())["ytd_fyc"]
+    others = commission.normalize_others([item.model_dump() for item in body.others])
+    products = dict(body.premiums)
+    if others:
+        products["_other"] = others
+    return {
+        "products": [{**p, "effective": commission.rate_for(p["key"], ytd_fyc=ytd)}
+                     for p in commission.PRODUCT_CATALOG],
+        "threshold": commission.QSB_THRESHOLD, "active": commission.qsb_active(ytd), "ytd": ytd,
+        "rows": commission.fyc_breakdown(body.premiums, others=others, ytd_fyc=ytd),
+        "total": commission.calc_fyc(body.premiums, others=others, ytd_fyc=ytd),
+        "encoded": json.dumps(products, ensure_ascii=False, sort_keys=True) if products else "",
+    }
 
 
 def team_summary(db, today):

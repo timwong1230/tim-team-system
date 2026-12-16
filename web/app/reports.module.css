@@ -1,0 +1,44 @@
+.intro { display:grid; gap:6px }
+.grid {
+  display:grid;
+  grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);
+  gap:20px;
+  align-items:start;
+  overflow-wrap:anywhere;
+}
+.panel { display:grid; grid-template-columns:minmax(0,1fr); gap:15px }
+.panel label { min-width:0; grid-template-columns:minmax(0,1fr) }
+.panel input, .panel select { min-width:0; max-width:100%; font-weight:400; font-size:16px }
+.panel select {
+  width:100%; min-height:46px; padding:9px 12px; border:1px solid var(--line);
+  border-radius:11px; background:var(--surface); color:var(--ink);
+}
+.panel input[type=file] { font-size:14px; padding:6px }
+.panel input::file-selector-button {
+  border:0; padding:8px 12px; border-radius:7px; background:var(--tint);
+  color:var(--navy); font-weight:600; cursor:pointer;
+}
+.kinds { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.kinds button {
+  border:1px solid var(--line); border-radius:12px; padding:12px 6px;
+  flex-direction:column; font-size:15px; font-weight:650; gap:2px;
+}
+.kinds small { font-size:12px; font-weight:400; color:var(--muted) }
+.kinds [aria-pressed=true] { color:var(--teal); background:var(--mint); border-color:var(--teal) }
+.kinds [aria-pressed=true] small { color:inherit }
+.buttons { display:flex; gap:10px; flex-wrap:wrap }
+.buttons button { min-height:44px; flex:auto }
+.success { padding:14px; background:var(--mint); color:var(--teal); border-radius:12px; font-size:14px }
+.list { max-height:52vh; overflow:auto; border-block:1px solid var(--line) }
+.row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0 }
+.row + .row, .log + .log { border-top:1px solid var(--line) }
+.log + .log { padding-top:13px }
+.amount { text-align:right; color:var(--teal) }
+@media (max-width:1020px) {
+  .grid { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:440px) {
+  .kinds button { font-size:14px }
+  .kinds small { font-size:11px }
+  .buttons { flex-direction:column }
+}

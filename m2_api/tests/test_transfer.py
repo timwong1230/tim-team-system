@@ -5,7 +5,6 @@ import subprocess
 import sys
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -82,7 +81,8 @@ def db(monkeypatch):
         try:
             with psycopg.connect(isolated, autocommit=True) as conn:
                 assert conn.execute("SELECT current_schema()").fetchone() == (schema,)
-                conn.execute((Path(__file__).parents[1] / "schema.sql").read_text())
+                from m2_api.db import install
+                install(conn)
                 yield conn
         finally:
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
@@ -250,6 +250,80 @@ def test_postgres_failure_rolls_back_and_redacts(db, rows, tmp_path, capsys):
                       ).fetchone() == (0, 0, 0, 0)
     err = capsys.readouterr().err
     assert OWNER not in err and "MDRT_2027" not in err and "Transfer failed" in err
+
+
+def test_reconcile_checks_values_without_showing_private_data(db, rows, tmp_path, capsys):
+    rows["users"][0].update(password="test-only-account", team="Team A", avatar="legacy-avatar")
+    rows["prospects"][0].update(year="2027", quarter="2", recruit_category="Category")
+    source = write(tmp_path, rows)
+    assert transfer.main(["import", source, "--apply"]) == 0
+    assert transfer.main(["verify", source]) == 0
+    assert db.execute("SELECT team,avatar FROM m2_users").fetchone() == ("Team A", "legacy-avatar")
+    assert db.execute("SELECT year,quarter,recruit_category FROM m2_cases WHERE year IS NOT NULL").fetchone() == (
+        2027, 2, "Category")
+    db.execute("UPDATE m2_fyc SET amount=amount+1 WHERE month='YTD'")
+    db.execute("UPDATE m2_fyc SET amount=amount-1 WHERE month='2024-01'")
+    assert transfer.main(["verify", source]) == 1
+    result = capsys.readouterr()
+    assert "m2_fyc: data mismatch" in result.err
+    for value in [OWNER, "ClientExample", "test-only-account", "legacy-avatar", PRIVATE]:
+        assert value not in result.err + result.out
+
+
+def test_reconcile_before_commit_detects_silent_changes(db, rows, tmp_path, capsys):
+    db.execute("""CREATE FUNCTION wrong_points() RETURNS trigger LANGUAGE plpgsql AS $$
+                  BEGIN NEW.points := 0; RETURN NEW; END; $$""")
+    db.execute("""CREATE TRIGGER changed BEFORE INSERT ON m2_events
+                  FOR EACH ROW EXECUTE FUNCTION wrong_points()""")
+    assert transfer.main(["import", write(tmp_path, rows), "--apply"]) == 1
+    assert "m2_events: data mismatch" in capsys.readouterr().err
+    assert db.execute("SELECT count(*) FROM m2_users").fetchone() == (0,)
+
+
+def test_transfer_team_resources(db, rows, tmp_path, capsys):
+    metadata = dict(doc_id="ref", title="Reference", uploaded_by=OWNER, pages=1, uploaded_at="2026-05-01")
+    rows.update(
+        common_forms=[dict(id="1", title="Form", filename="form.pdf", drive_file_id="file-1")],
+        quarterly_offers=[dict(id="a", title="Product", quarter="Q1", kind="customer")],
+        iris_agent_map=[dict(username=OWNER, iris_code="00a12")],
+        system_settings=[dict(key="team_sc", value="HK$ 25,000", updated_at="2025-12-31 17:30Z")],
+        coach_knowledge=[dict(**metadata, part=2, text="End"), dict(**metadata, part=1, text="Start" * 10)],
+    )
+    rows["monthly_fyc"][0]["source"] = "IRIS"
+    source = write(tmp_path, rows)
+    assert transfer.main(["import", source, "--apply"]) == 0
+    assert transfer.main(["verify", source]) == 0
+    assert db.execute("SELECT source FROM m2_fyc WHERE month='2024-01'").fetchone() == ("IRIS",)
+    assert db.execute("SELECT year,amount FROM m2_team_sc").fetchone() == (2026, 25000)
+    assert db.execute("SELECT code FROM m2_report_agents").fetchone() == ("00A12",)
+    assert db.execute("SELECT body FROM m2_coach_documents").fetchone() == ("Start" * 10 + "\n\nEnd",)
+    db.execute("DELETE FROM m2_common_forms")
+    assert transfer.main(["verify", source]) == 1
+    assert "m2_common_forms: count mismatch" in capsys.readouterr().err
+
+
+def test_reject_unrelated_settings_and_staging(rows, tmp_path, monkeypatch, capsys):
+    source = write(tmp_path, rows)
+    monkeypatch.setenv("M2_DATABASE_URL", "not-a-real-dsn")
+    monkeypatch.setenv("M2_STAGING_DATABASE_URL", "test")
+    assert transfer.main(["import", source, "--apply"]) == 1
+    assert "not available in staging" in capsys.readouterr().err
+    rows["system_settings"] = [dict(key="other", value=PRIVATE)]
+    assert transfer.main(["import", write(tmp_path, rows)]) == 1
+    err = capsys.readouterr().err
+    assert "only the team_sc" in err and PRIVATE not in err
+
+
+def test_optional_catalog_cannot_be_silently_merged_or_ignored(db, rows, tmp_path, capsys):
+    source = write(tmp_path, rows)
+    db.execute("INSERT INTO m2_team_sc VALUES (2026, 7)")
+    assert transfer.main(["import", source, "--apply"]) == 1
+    assert "not empty" in capsys.readouterr().err
+    db.execute("DELETE FROM m2_team_sc")
+    assert transfer.main(["import", source, "--apply"]) == 0
+    db.execute("INSERT INTO m2_team_sc VALUES (2026, 7)")
+    assert transfer.main(["verify", source]) == 1
+    assert "m2_team_sc: data mismatch" in capsys.readouterr().err
 
 
 def test_postgres_refuses_busy_or_incomplete_schema(db, rows, tmp_path):
