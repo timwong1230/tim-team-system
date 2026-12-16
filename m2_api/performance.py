@@ -220,7 +220,8 @@ def adjust(body: Adjustments):
                                  (c.username, month)).fetchone()
                 check_current((old["amount"] if old else 0) == c.previous)
                 db.execute("""
-                    INSERT INTO m2_fyc (owner,month,amount) VALUES (%s,%s,%s)
-                    ON CONFLICT (owner,month) DO UPDATE SET amount=excluded.amount
+                    INSERT INTO m2_fyc (owner,month,amount,source,updated_at) VALUES (%s,%s,%s,'manual',now())
+                    ON CONFLICT (owner,month) DO UPDATE
+                    SET amount=excluded.amount, source=excluded.source, updated_at=excluded.updated_at
                 """, (c.username, month, c.amount))
     return {"ok": True}
