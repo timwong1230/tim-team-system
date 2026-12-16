@@ -882,6 +882,17 @@ def _reset_nav_to_home() -> None:
         "_recruit_tool_force",
         "_home_weekly_report",
         "_dash_weekly_report",
+        "_customer_focus",
+        "_ci_case",
+        "_ci_operation",
+        "_proposal_prefill",
+        "prop_last",
+        "coach_tim_messages",
+        "coach_tim_write_pending",
+        "coach_tim_pending",
+        "ci_prefill_person",
+        "ci_prefill_track",
+        "_write_notice",
         "_force_home_once",
     ):
         st.session_state.pop(k, None)
@@ -1221,6 +1232,7 @@ else:
         "🏠 我的主頁",
         "🧠 AI Tim",
         "📊 團隊 Dashboard",
+        "👤 客戶中心",
         "📋 準客戶名單",
         "📝 打卡 Check-in",
         "🏅 龍虎榜",
@@ -1243,6 +1255,7 @@ else:
 # Guest bookmarks pointing at ops pages → send home
 if is_guest:
     _ops_menus = {
+        "👤 客戶中心",
         "📊 團隊 Dashboard",
         "📋 準客戶名單",
         "📝 打卡 Check-in",
@@ -1290,7 +1303,7 @@ with st.sidebar:
         st.session_state["_menu_choice"] = menu
         st.session_state["desktop_main_menu"] = menu
     else:
-        st.caption("用上方選單切換功能；側欄放設定同登出。")
+        st.caption("用底部選單切換功能；側欄放設定同登出。")
         render_install_guide(compact=True)
 
     sync = None if is_guest else last_iris_sync()
@@ -1318,6 +1331,13 @@ if PHONE:
         menu = mobile_top_nav(menu_items, st.session_state.get("_menu_choice"))
         st.session_state["_menu_choice"] = menu
 
+if notice := st.session_state.pop("_write_notice", None):
+    st.toast(notice[0], icon=notice[1])
+
+if menu != "📝 打卡 Check-in":
+    for _key in ("_ci_case", "_ci_operation", "ci_prefill_person", "ci_prefill_track"):
+        st.session_state.pop(_key, None)
+
 if conn["level"] == "degraded":
     st.warning(
         "雲端 Sheets 暫時慢／斷線，而家顯示離線快取數據。"
@@ -1328,9 +1348,13 @@ if conn["level"] == "degraded":
 try:
     from tt_core import write_queue as _wq
 
-    _pending_n = _wq.count()
+    _pending_n = 0 if is_guest else sum(
+        1 for item in _wq.pending() if is_leader or item.get("user") == st.session_state["user"]
+    )
 except Exception:
     _pending_n = 0
+    if not is_guest:
+        st.warning("未能核對待同步紀錄，請通知 Leader。")
 if _pending_n:
     _wc1, _wc2 = st.columns([4, 1])
     with _wc1:
@@ -1346,7 +1370,7 @@ if _pending_n:
             with st.spinner("補寫中…"):
                 _res = flush_pending_writes(force=True) or {}
             if _res.get("failed"):
-                st.toast(f"仲有 {_res.get('left')} 筆未成功：{_res['failed']}"[:120], icon="⚠️")
+                st.toast("尚有紀錄未同步，請通知 Leader 核對。", icon="⚠️")
             else:
                 st.toast("已全部補寫到雲端", icon="✅")
                 st.rerun()
@@ -1393,6 +1417,10 @@ if "我的主頁" in menu:
     _safe_page("我的主頁", page_home)
 elif "AI Tim" in menu:
     _safe_page("AI Tim", page_coach_tim)
+elif menu == "👤 客戶中心" and not is_guest:
+    from tt_core.customer_ui import render_customers
+
+    _safe_page("客戶中心", render_customers)
 elif "打卡" in menu:
     _safe_page("打卡", page_checkin)
 elif "Dashboard" in menu:

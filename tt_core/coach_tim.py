@@ -309,6 +309,9 @@ def _fu_rows(df, limit: int = 8) -> list[dict]:
 
 def build_coach_context(username: str, *, role: str = "Member") -> dict[str, Any]:
     """Pull live M+2 snapshot for AI Tim (also used as get_member_snapshot tool)."""
+    if not str(username or "").strip():
+        # An empty filter on the data helpers means *the whole team*.
+        raise ValueError("missing username")
     from tt_core.data import (
         get_due_followups,
         get_member_snapshot,
@@ -376,10 +379,8 @@ def build_coach_context(username: str, *, role: str = "Member") -> dict[str, Any
     }
 
 
-def format_context_markdown(ctx: dict[str, Any]) -> str:
-    """Human-readable briefing shown in UI."""
-    lines = [
-        f"**{ctx.get('username')}**（{ctx.get('role')}）",
+def _metric_lines(ctx: dict[str, Any]) -> list[str]:
+    return [
         f"- YTD FYC：${ctx.get('ytd_fyc', 0):,.0f}"
         + (
             " · **Extra 10 已開**"
@@ -392,6 +393,11 @@ def format_context_markdown(ctx: dict[str, Any]) -> str:
         + (f" · 仲欠 **{ctx.get('wk_need')}** 次" if ctx.get("wk_need") else " · 達標"),
         f"- 招募人數：{ctx.get('recruit', 0)}",
     ]
+
+
+def format_context_markdown(ctx: dict[str, Any]) -> str:
+    """Owner-only briefing shown in UI. Never pass it to an external model."""
+    lines = [f"**{ctx.get('username')}**（{ctx.get('role')}）", *_metric_lines(ctx)]
     due = ctx.get("due") or []
     if due:
         lines.append(f"- **今日要跟（{len(due)}）**：")
@@ -559,6 +565,8 @@ def run_tool(
     query: str = "",
 ) -> dict[str, Any]:
     """Execute one read-only tool. Always returns a plain JSON-safe dict."""
+    if not str(username or "").strip():
+        return {"ok": False, "tool": name, "error": "missing username"}
     try:
         if name == TOOL_MEMBER_SNAPSHOT:
             ctx = build_coach_context(username, role=role)
@@ -702,8 +710,8 @@ def gather_live_context(
     results = [run_tool(t, username=username, role=role, query=user_text) for t in tools]
 
     ctx = dict(base_ctx or {})
-    if not ctx.get("username"):
-        ctx["username"] = username
+    if ctx.get("username") != username:
+        ctx = {"username": username}
     ctx["role"] = role
     hits: dict[str, list] = {"followups": [], "prospects": [], "team": [], "stuck": []}
 
@@ -754,18 +762,70 @@ def gather_live_context(
     return ctx, tools
 
 
-def system_prompt(ctx: dict[str, Any]) -> str:
-    briefing = format_context_markdown(ctx)
-    tools_used = ctx.get("_tools_used") or []
+def _case_aliases(*contexts: dict[str, Any]) -> dict[str, str]:
+    """Per-turn mapping only. Include earlier hits and names outside the UI's row limits."""
+    from tt_core.cache_store import load_sheet
+
+    aliases = {}
+
+    def add(value):
+        name = str(value or "").strip()
+        if name and name not in aliases:
+            aliases[name] = f"【個案{len(aliases) + 1}】"
+
+    for ctx in contexts:
+        for group in (ctx, ctx.get("tool_hits") or {}):
+            for key in ("due", "upcoming", "followups", "stuck", "prospects"):
+                for row in group.get(key) or []:
+                    add(row.get("person") or row.get("name"))
+    username = contexts[0].get("username")
+    if username:
+        for sheet, field in (("followups", "person"), ("prospects", "name")):
+            frame, _ = load_sheet(sheet)
+            if frame is not None and {"username", field}.issubset(frame):
+                for value in frame.loc[frame["username"] == username, field].dropna():
+                    add(value)
+    return aliases
+
+
+def _mask_names(text: str, aliases: dict[str, str]) -> str:
+    if not aliases:
+        return text
+    names = {name.lower(): tag for name, tag in aliases.items()}
+    pattern = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+    return re.sub(pattern, lambda m: names[m[0].lower()], text, flags=re.IGNORECASE)
+
+
+def system_prompt(ctx: dict[str, Any], *, aliases: dict[str, str] | None = None) -> str:
+    """External briefing: numeric progress, pseudonyms and fixed stages only."""
+    from tt_core.privacy import case_progress
+
+    if aliases is None:
+        aliases = _case_aliases(ctx)
+    metrics = {k: v for k, v in ctx.items() if isinstance(v, (int, float))}
+    lines = _metric_lines(metrics)
+    hits = ctx.get("tool_hits") or {}
+    for label, rows in (
+        ("今日要跟", ctx.get("due")),
+        ("未來 7 日", ctx.get("upcoming")),
+        ("準客戶", ctx.get("prospects")),
+        ("查到嘅跟進", hits.get("followups")),
+        ("查到嘅準客戶", hits.get("prospects")),
+        ("卡案", hits.get("stuck")),
+    ):
+        for row in rows or []:
+            name = str(row.get("person") or row.get("name") or "").strip()
+            lines.append(f"- {label}：{aliases.get(name, '個案')}（{case_progress(row)}）")
+    briefing = "\n".join(lines)
+    tools_used = [t for t in ctx.get("_tools_used") or [] if t in TOOL_CATALOG]
     tool_note = ""
     if tools_used:
         labels = [TOOL_CATALOG.get(t, t) for t in tools_used]
         tool_note = "\n本回合已即時查過：" + "、".join(labels) + "。\n"
-    who = ctx.get("username") or "呢位同事"
     base = f"""你係 AI Tim——TIM TEAM 嘅私人教練（同 Telegram AI Tim／Coach Tim 同一個角色）。
 用香港粵語為主、間中書面語。直接、務實、鼓勵但不吹水。好似喺 Telegram 一對一傾偈。
 
-而家喺 M+2 App 入面同 **{who}** 傾偈。以下係系統即時讀到嘅佢嘅業績／跟進／準客戶（真相，唔好估數、唔好發明 FYC）：
+而家喺 M+2 App 入面同一位同事傾偈。以下係系統即時讀到嘅業績／跟進／準客戶摘要（唔好估數、唔好發明 FYC）：
 {tool_note}
 {briefing}
 
@@ -774,14 +834,14 @@ def system_prompt(ctx: dict[str, Any]) -> str:
 2. 幫佢決定「而家最緊要做邊一件」：優先清卡案／今日要跟，再補本週活動，再衝準客戶／MDRT。
 3. 跟進建議要具體：下一句點開、點約 next appointment、Fact find 邊條要補。
 4. 數字只引用上面 briefing；冇嘅就話未讀到，叫佢去對應頁更新。
-5. 回覆短：2–8 句＋最多 3 個 bullet action；可以追問個案名。
+5. 回覆短：2–8 句＋最多 3 個 bullet action；照用【個案編號】，唔好追問真名或私人資料。
 6. 如果問醫療融資／保障缺口／打卡／準客戶名單，引導去 M+2 對應功能。
 7. 寫入系統必須經用戶確認（Phase 3）。未確認前唔好話已經改咗資料。
 """
     try:
         from tt_core.coach_knowledge import format_for_prompt
 
-        base += format_for_prompt(ctx.get("knowledge") or [])
+        base += _mask_names(format_for_prompt(ctx.get("knowledge") or []), aliases)
     except Exception:
         pass
     try:
@@ -1110,7 +1170,7 @@ def _offline_reply_core(user_text: str, ctx: dict[str, Any]) -> str:
             "打卡一定要齊：\n"
             "1. 名字　2. 見面日期　3. Next action　4. 跟進日期　5. 階段　"
             "6. Fact find 15 條全部有答\n\n"
-            "請一次過俾齊（或者喺下面「待確認打卡」表格填），填完先可以撳確認執行。\n"
+            "請喺「開打卡待確認稿」表格填寫私人資料，唔好喺對話貼出；填完先可以撳確認執行。\n"
             "（改業績／招募數字只有 Admin／Leader 可以提議。）"
         )
 
@@ -1413,10 +1473,23 @@ def reply(
     )
     meta = {"tools_used": tools_used, "provider": llm_provider()}
 
-    system = system_prompt(live_ctx)
-    messages = list(history or []) + [{"role": "user", "content": user_text}]
-    if len(messages) > 16:
-        messages = messages[-16:]
+    if meta["provider"] == "offline":
+        return _finalize_reply(offline_reply(user_text, live_ctx), "offline", meta, live_ctx)
+
+    aliases = _case_aliases(live_ctx, ctx)
+    system = system_prompt(live_ctx, aliases=aliases)
+    # Local replies, including offline Fact Find lookups and write receipts, are
+    # private UI output. Never replay them as model conversation history.
+    turns = [
+        m for m in history or []
+        if (m.get("role") == "user" and m.get("_mode") != "offline")
+        or (m.get("role") == "assistant" and m.get("_mode") in ("openai", "gemini"))
+    ]
+    turns.append({"role": "user", "content": user_text})
+    messages = [
+        {"role": m["role"], "content": _mask_names(str(m.get("content") or ""), aliases)}
+        for m in turns[-16:]
+    ]
 
     def _remember_err(msg: str) -> None:
         # Only put errors on meta — safe for background threads (no session_state).
@@ -1435,7 +1508,7 @@ def reply(
             )
             meta["provider"] = "gemini"
             meta.pop("ai_error", None)
-            return _finalize_reply(text, "gemini", meta, live_ctx)
+            return _finalize_reply(text, "gemini", meta, live_ctx, aliases)
         except Exception as e:
             gemini_err = str(e)[:400]
             _remember_err(gemini_err)
@@ -1452,7 +1525,7 @@ def reply(
             )
             meta["provider"] = "openai"
             meta.pop("ai_error", None)
-            return _finalize_reply(text, "openai", meta, live_ctx)
+            return _finalize_reply(text, "openai", meta, live_ctx, aliases)
         except Exception as e:
             _remember_err(str(e)[:400])
             fallback = offline_reply(user_text, live_ctx)
@@ -1481,6 +1554,7 @@ def _finalize_reply(
     mode: str,
     meta: dict[str, Any],
     live_ctx: dict[str, Any],
+    aliases: dict[str, str] | None = None,
 ) -> tuple[str, str, dict[str, Any]]:
     """Parse optional write-action proposal from model text into meta.pending."""
     try:
@@ -1493,6 +1567,11 @@ def _finalize_reply(
 
         raw_action = parse_action_from_reply(text)
         visible = strip_action_fence(text) if raw_action else text
+        # Restore names locally only after parsing: names must not alter the JSON.
+        for name, tag in (aliases or {}).items():
+            visible = visible.replace(tag, name)
+            if raw_action and raw_action.get("person") == tag:
+                raw_action["person"] = name
         if raw_action:
             pending = build_pending(
                 str(raw_action.get("type") or ""),

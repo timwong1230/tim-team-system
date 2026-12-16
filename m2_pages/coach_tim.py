@@ -12,6 +12,7 @@ def _render_aitim_knowledge_admin(user: str) -> None:
         st.caption(
             "上載產品小冊子、培訓筆記、異議處理 Script 等 PDF。"
             "同事問 AI Tim 時，會自動搵最相關嘅段落嚟答，並講明出處。"
+            "內容會供全隊使用，摘錄可能傳送至外部 AI，請勿上載客戶資料。"
         )
         with st.form("kb_upload", clear_on_submit=True):
             title = st.text_input("資料標題", placeholder="e.g. 危疾全應援 產品小冊子 2027")
@@ -49,7 +50,7 @@ def _render_telegram_reminders(user: str, role: str) -> None:
     token = tr.bot_token()
     chat = tr.chat_for(user)
     with st.expander("📲 Telegram 每日提醒" + ("（已連接）" if chat else ""), expanded=False):
-        st.caption("每朝 8:30 話你知今日要跟邊個；星期日 6pm 如果本週活動唔夠 3 個會提你。")
+        st.caption("每朝 8:30 提醒你今日要跟幾多個案，唔會列出客戶資料；星期日 6pm 如果本週活動唔夠 3 個會提你。")
         if role == "Leader":
             st.markdown("**Leader 設定**")
             st.caption(
@@ -130,7 +131,6 @@ def page_coach_tim():
     except Exception:
         pass
     ai_on = ct.llm_configured()
-    provider = ct.llm_provider()
     job = cj.get_job(user)
     job_running = bool(job and job.get("status") == "running")
 
@@ -315,7 +315,10 @@ def page_coach_tim():
         cw = None
 
     write_pending = st.session_state.get("coach_tim_write_pending")
-    if cw and write_pending:
+    if write_pending and (write_pending.get("username") != user or write_pending.get("role") != role):
+        st.session_state.pop("coach_tim_write_pending", None)
+        write_pending = None
+    if cw and write_pending and not is_guest:
         with st.expander(
             "待確認寫入（Phase 3）",
             expanded=True,
@@ -324,6 +327,8 @@ def page_coach_tim():
             wtype = write_pending.get("type")
             payload = dict(write_pending.get("payload") or {})
             if wtype == cw.ACTION_CHECKIN:
+                from tt_core.customer_ui import select_case, links
+
                 st.caption(
                     "打卡必須齊：名字、見面日期、Next action、跟進日期、階段、Fact find 15 條。"
                 )
@@ -340,9 +345,13 @@ def page_coach_tim():
                     SALES_ACTIVITY_TYPES if track == TRACK_SALES else RECRUIT_ACTIVITY_TYPES
                 )
                 payload["track"] = track
-                payload["person"] = st.text_input(
-                    "名字", value=str(payload.get("person") or ""), key="aitim_w_person"
-                )
+                selected = select_case(user, track, f"aitim_case_{track}")
+                if selected is not None:
+                    payload["person"] = selected["name"]
+                else:
+                    payload["person"] = st.text_input(
+                        "名字", value=str(payload.get("person") or ""), key="aitim_w_person"
+                    )
                 try:
                     ad = datetime.date.fromisoformat(
                         str(payload.get("act_date") or "")[:10]
@@ -388,12 +397,18 @@ def page_coach_tim():
                     height=360,
                     key="aitim_w_ff",
                 )
+                prior = write_pending
                 write_pending = cw.build_pending(
                     cw.ACTION_CHECKIN,
                     payload,
                     username=user,
                     role=role,
                 )
+                write_pending["selected_case"] = links(selected)
+                if prior.get("selected_case") == links(selected):
+                    for k in ("operation_id", "recorded_at"):
+                        if k in prior:
+                            write_pending[k] = prior[k]
                 st.session_state["coach_tim_write_pending"] = write_pending
                 if write_pending.get("missing"):
                     st.warning("仲欠：" + "、".join(write_pending["missing"]))
@@ -445,17 +460,17 @@ def page_coach_tim():
                 ):
                     result = cw.execute_pending(write_pending)
                     if result.get("ok"):
+                        queued = result.get("queued")
+                        icon = "⏳" if queued else "✅"
+                        message = result.get("message") or ("已排隊，待同步" if queued else "已寫入")
                         st.session_state.pop("coach_tim_write_pending", None)
                         st.session_state.setdefault("coach_tim_messages", []).append(
-                            {
-                                "role": "assistant",
-                                "content": f"✅ {result.get('message')}",
-                            }
+                            {"role": "assistant", "content": f"{icon} {message}"}
                         )
-                        st.toast(result.get("message") or "已寫入", icon="✅")
+                        st.toast(message, icon=icon)
                         st.rerun()
                     else:
-                        st.error(result.get("error") or "寫入失敗")
+                        st.error(result.get("error") or result.get("message") or "寫入失敗")
             with b2:
                 if st.button("取消寫入", use_container_width=True, key="aitim_cancel_write"):
                     st.session_state.pop("coach_tim_write_pending", None)
@@ -486,7 +501,7 @@ def page_coach_tim():
             ]
             st.rerun()
     with c_draft:
-        if cw and st.button("開打卡待確認稿", use_container_width=True, key="ct_draft_checkin"):
+        if cw and not is_guest and st.button("開打卡待確認稿", use_container_width=True, key="ct_draft_checkin"):
             st.session_state["coach_tim_write_pending"] = cw.build_pending(
                 cw.ACTION_CHECKIN,
                 {
@@ -520,27 +535,25 @@ def page_coach_tim():
 
     chat_pending = st.session_state.pop("coach_tim_pending", None)
     user_text = chat_pending or quick
+    st.caption(
+        "接通外部 AI 時，問題、近期對話、業績數字同個案階段會傳送畀供應商。"
+        "系統會嘗試遮蓋已知客戶名，但未必認到所有個人資料。"
+        "請用代稱，勿輸入真名、病歷、家庭或收入資料；Fact Find 請喺打卡表格填寫。"
+    )
     # Keep input enabled — user can cancel via button; disabled chat felt "broken"
     chat_in = st.chat_input(
         "AI Tim 諗緊上一條…完成或取消後再問"
         if job_running
-        else "問 AI Tim…（例如：幫我打卡／拆 Elaine 點跟）"
+        else "問 AI Tim…（例如：幫我打卡／收單階段點跟？）"
     )
     if chat_in and not job_running:
         user_text = chat_in
 
     if user_text and not job_running:
-        st.session_state["coach_tim_messages"].append({"role": "user", "content": user_text})
-        history = [
-            {"role": m["role"], "content": m["content"]}
-            for m in st.session_state["coach_tim_messages"][:-1]
-            if m["role"] in ("user", "assistant")
-        ]
-        history = [
-            m
-            for m in history
-            if not (m["role"] == "assistant" and str(m["content"]).startswith("你好"))
-        ][-12:]
+        st.session_state["coach_tim_messages"].append(
+            {"role": "user", "content": user_text, "_mode": "chat" if ai_on else "offline"}
+        )
+        history = st.session_state["coach_tim_messages"][-13:-1]
         # Background thread — user can leave AI Tim and keep working
         cj.start_reply_job(
             username=user,

@@ -104,7 +104,7 @@ def test_prompt_includes_knowledge():
     assert "📚 知識庫《小冊子》" in offline_reply("危疾賠幾多", ctx)
 
 
-def test_daily_message_lists_due_and_overdue():
+def test_daily_message_only_counts_due_and_overdue():
     today = datetime.date(2026, 12, 10)
     due = pd.DataFrame(
         [
@@ -114,8 +114,8 @@ def test_daily_message_lists_due_and_overdue():
     )
     msg = tr.daily_message("Tim", due, today)
     assert "今日要跟 2 個" in msg
-    assert "Ave：約 Fact find（過期 2 日）" in msg
-    assert "Ben：跟進" in msg and "Ben：跟進（" not in msg
+    assert "1 個已逾期" in msg and "M+2" in msg
+    assert all(value not in msg for value in ("Ave", "Ben", "約 Fact find", "2026-12-08"))
     assert tr.daily_message("Tim", due.iloc[0:0], today) is None
 
 

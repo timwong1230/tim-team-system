@@ -228,7 +228,8 @@ SHEET_SCHEMAS = {
     "coach_knowledge": ["id", "doc_id", "title", "part", "text", "pages", "uploaded_by", "uploaded_at"],
     "users": ["username", "password", "role", "team", "recruit", "avatar", "last_read", "must_change"],
     "monthly_fyc": ["id", "username", "month", "amount", "source", "updated_at"],
-    "activities": ["id", "username", "date", "type", "points", "note", "timestamp"],
+    "activities": ["id", "username", "date", "type", "points", "note", "timestamp",
+                   "customer_id", "case_id"],
     "followups": [
         "id",
         "username",
@@ -242,6 +243,11 @@ SHEET_SCHEMAS = {
         "note",
         "created_at",
         "updated_at",
+        "customer_id",
+        "case_id",
+        "outcome",
+        "activity_id",
+        "act_date",
     ],
     "story_ammo": [
         "id",
@@ -306,5 +312,9 @@ SHEET_SCHEMAS = {
         "factfind",
         "created_at",
         "updated_at",
+        "customer_id",
+        "case_id",
+        "coverage",
+        "proposal_url",
     ],
 }

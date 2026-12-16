@@ -56,6 +56,7 @@ def _finalize_stuck(job: dict[str, Any], *, reason: str) -> None:
     job["error"] = reason
     job["finished_at"] = time.time()
     job["synced"] = False
+    job.pop("_ctx", None)
 
 
 def _sweep_stale_locked(now: float | None = None) -> None:
@@ -123,6 +124,8 @@ def start_reply_job(
     u = str(username or "").strip()
     if not u:
         raise ValueError("missing username")
+    if ctx and ctx.get("username") not in (None, u):
+        raise ValueError("coach context belongs to another user")
 
     with _LOCK:
         _sweep_stale_locked()
@@ -154,7 +157,7 @@ def start_reply_job(
         _JOBS[u] = job
 
     hist = [
-        {"role": str(m.get("role") or ""), "content": str(m.get("content") or "")}
+        {"role": m["role"], "content": str(m.get("content") or ""), "_mode": m.get("_mode", "")}
         for m in (history or [])
         if m.get("role") in ("user", "assistant")
     ]
@@ -208,6 +211,7 @@ def start_reply_job(
             cur["error"] = err
             cur["finished_at"] = time.time()
             cur["synced"] = False
+            cur.pop("_ctx", None)
 
     threading.Thread(target=_worker, name=f"aitim-{u}-{job_id}", daemon=True).start()
     with _LOCK:
@@ -224,7 +228,7 @@ def sync_job_into_session(username: str) -> bool:
     import streamlit as st
 
     u = str(username or "").strip()
-    if not u:
+    if not u or st.session_state.get("user") != u:
         return False
 
     with _LOCK:
@@ -270,7 +274,7 @@ def sync_job_into_session(username: str) -> bool:
                 "role": "assistant",
                 "content": answer,
                 "_job_id": snapshot.get("id"),
-                "_mode": snapshot.get("mode"),
+                "_mode": "local" if meta.get("pending") else snapshot.get("mode"),
             }
         )
 
