@@ -258,6 +258,16 @@ def get_case(case_id: CaseId, user: User):
         ).fetchone()
         if not row:
             raise HTTPException(404, "搵唔到個案。")
+        if row["selling_products"].lstrip().startswith("{"):
+            from tt_core.commission import PRODUCT_BY_KEY, normalize_others, products_summary
+            try:
+                data = json.loads(row["selling_products"])
+                others = data.pop("_other", [])
+                if (data.keys() <= PRODUCT_BY_KEY.keys() and isinstance(others, list)
+                        and len(normalize_others(others)) == len(others)):
+                    row["product_summary"] = products_summary(data, others=others)
+            except (TypeError, ValueError):
+                pass  # Free-text notes remain editable as originally entered.
         return row
 
 

@@ -6,6 +6,7 @@ import {
   ExternalLink, History, Pencil, Plus, Search, UserPlus, Users,
 } from "lucide-react";
 import { api, type Case } from "./client";
+import Commission from "./Commission";
 import s from "./customers.module.css";
 
 type Mode = "list" | "new" | "detail" | "checkin";
@@ -22,6 +23,7 @@ type Profile = Case & {
   coverage: string;
   proposal_url: string;
   selling_products: string;
+  product_summary?: string;
   events: {
     id: string;
     case_id: string | null;
@@ -277,20 +279,17 @@ function FactFind({ initial = "" }: { initial?: string }) {
   </div>;
 }
 
-function DetailsFields({ profile }: { profile?: Profile }) {
+function DetailsFields({ profile, track }: { profile?: Profile; track: Case["track"] }) {
   return <>
-    <label>建議產品<textarea name="selling_products" rows={2} defaultValue={profile?.selling_products} /></label>
+    {track === "招募" && <label>建議產品<textarea name="selling_products" rows={2} defaultValue={profile?.selling_products} /></label>}
     <FactFind initial={profile?.factfind} />
     <label>現有保障<textarea name="coverage" rows={3} defaultValue={profile?.coverage} /></label>
     <label>計劃書連結（HTTPS）<input type="url" name="proposal_url" maxLength={4096} placeholder="https://" defaultValue={profile?.proposal_url} /></label>
   </>;
 }
 
-function FycInput({ value }: { value?: number }) {
-  return <label>預計 FYC（HK$）<input type="number" inputMode="decimal" name="fyc" min="0" step="0.01" placeholder="0" defaultValue={value} /></label>;
-}
-
 function detailsData(data: FormData, original?: Profile) {
+  if (data.has("commission_pending")) throw new Error("請先套用或取消 FYC 試算，再儲存個案。");
   const proposal_url = field(data, "proposal_url");
   if (proposal_url && !safeProposal(proposal_url)) throw new Error("請填寫完整嘅 HTTPS 計劃書連結。");
   const fields = {
@@ -340,11 +339,11 @@ function NewCase({ cases, today, customer, ...actions }: Actions & Pick<Props, "
           <Stage track={track} />
         </div>
         <ProspectFields cases={cases} today={today} track={track} />
-        {track === "做數" && <FycInput />}
+        {track === "做數" && <Commission/>}
         <FollowUp />
         <details className={s.optional}>
           <summary>補充資料（選填）</summary>
-          <DetailsFields />
+          <DetailsFields track={track}/>
         </details>
       </SaveForm>
     </section>
@@ -428,15 +427,15 @@ function Detail({ item, cases, today, navigate, ...actions }: Actions & Pick<Pro
         <SaveForm {...actions} cancel={() => setEditing(false)} path={pathFor(item.case_id)} method="PATCH" label="儲存修改" notice="已更新個案資料"
           payload={data => ({ ...detailsData(data, item), version: item.version })}>
           <ProspectFields cases={cases} today={today} track={item.track} profile={item} />
-          {item.track === "做數" && <FycInput value={item.fyc} />}
-          <DetailsFields profile={item} />
+          {item.track === "做數" && <Commission value={item.fyc} initial={item.selling_products} summary={item.product_summary}/>}
+          <DetailsFields profile={item} track={item.track}/>
         </SaveForm>
       ) : (
         <dl className={s.facts}>
           <dt>名單季度</dt><dd>{item.year ?? "未定年份"} · {item.quarter ? `Q${item.quarter}` : "未定季度"}</dd>
           {item.track === "招募" && <><dt>招募類別</dt><dd>{item.recruit_category || "未分類"}</dd></>}
           {item.track === "做數" && <><dt>預計 FYC</dt><dd>{amount(item.fyc)}</dd></>}
-          <dt>建議產品</dt><dd>{item.selling_products || "—"}</dd>
+          <dt>建議產品</dt><dd>{item.product_summary || item.selling_products || "—"}</dd>
           <dt>客戶背景</dt><dd>{item.factfind || "—"}</dd>
           <dt>現有保障</dt><dd>{item.coverage || "—"}</dd>
           <dt>計劃書</dt><dd>{proposal

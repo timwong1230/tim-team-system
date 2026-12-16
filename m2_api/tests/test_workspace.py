@@ -84,6 +84,24 @@ def test_proposals_reflect_the_shared_quarterly_catalog(workspace):
     assert response.json()["sections"][0]["promo"]["detail"] == "測試折扣 10%"
 
 
+def test_prospect_commission_uses_personal_threshold_and_preserves_saved_quotes(workspace):
+    client, connect = workspace
+    assert sign_in(client).status_code == 200
+    payload = {"premiums": {"vprime": 1000, "crisis_20": 10000},
+               "others": [{"name": "其他", "rate": 25, "premium": 2000}]}
+    result = client.post("/api/commission", json=payload).json()
+    assert result["total"] == 6250 and result["active"]
+    assert sum(row["qsb"] for row in result["rows"]) == 1
+    with connect() as db:
+        db.execute("UPDATE m2_cases SET selling_products=%s,fyc=%s WHERE case_id='demo-1'",
+                   (result["encoded"], result["total"]))
+        db.execute("UPDATE m2_fyc SET amount=87999 WHERE owner='Tim' AND month='YTD'")
+    assert client.post("/api/commission", json=payload).json()["total"] == 5750
+    case = client.get("/api/cases/demo-1").json()
+    assert case["fyc"] == 6250 and "危疾應援保" in case["product_summary"]
+    assert client.post("/api/commission", json={"premiums": {"unknown": 1000}}).status_code == 422
+
+
 def test_stale_tab_cannot_use_new_account(workspace):
     client, _ = workspace
     assert sign_in(client, "Tim").status_code == 200

@@ -42,7 +42,11 @@ def main():
         button("新增客戶").click()
         name = f"模擬客戶 {uuid4().hex[:8]}"
         page.get_by_placeholder("客戶或準增員姓名").fill(name)
-        page.locator("input[name=fyc]").fill("11234")
+        button("按年繳保費試算 FYC").click()
+        page.locator("input[name=premium_crisis_20]").fill("10000")
+        button("計算預計 FYC").click()
+        button("套用 FYC $5,500").click()
+        expect(page.locator("input[name=fyc]")).to_have_value("5500")
         button("建立客戶").click()
         expect(page.get_by_text("已新增客戶")).to_be_visible()
         button("編輯").click()
@@ -58,7 +62,7 @@ def main():
         button("客戶中心").click()
         page.get_by_role("searchbox").fill(name)
         page.get_by_text(name, exact=True).click()
-        for text in ["模擬保障", "+1 分", "約下次會面"]:
+        for text in ["模擬保障", "+1 分", "約下次會面", "危疾應援保 20pay $10,000"]:
             expect(page.get_by_text(text, exact=True)).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
