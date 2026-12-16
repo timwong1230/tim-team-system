@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS m2_users (
     role text NOT NULL CHECK (role IN ('Member','Leader','Guest')),
     active boolean NOT NULL DEFAULT true,
     must_change boolean NOT NULL DEFAULT false,
+    failed_attempts integer NOT NULL DEFAULT 0,
+    last_failure timestamptz,
     recruit integer NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS m2_user_login ON m2_users (lower(username));
