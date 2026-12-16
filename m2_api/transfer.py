@@ -195,6 +195,7 @@ class Snapshot:
         hashed, change = credentials(row["password"], row["must_change"])
         self.users[owner] = dict(username=owner, role=role, password_hash=hashed,
                                  must_change=change, active=active,
+                                 avatar=row["avatar"], team=row["team"], last_read=row["last_read"],
                                  recruit=number(row["recruit"] or "0", integer=True))
 
     def case(self, row, sheet, name, track):
@@ -208,6 +209,7 @@ class Snapshot:
             owner=owner, customer_id=customer, case_id=case_id, track=track, name=name,
             status="open", stage="", next_date=None, next_action="", updated_at=None,
             factfind="", coverage="", selling_products="", proposal_url="", fyc=0,
+            year=None, quarter=None, recruit_category="",
         ))
         require(case["customer_id"] == customer and case["track"] == track,
                 "conflicting customer or track")
@@ -219,9 +221,12 @@ class Snapshot:
         self.prospect_keys.add(key)
         created = timestamp(row["created_at"])
         if row["year"]:
-            require(1 <= number(row["year"], integer=True) <= 9999, "invalid year")
+            case["year"] = number(row["year"], integer=True)
+            require(1 <= case["year"] <= 9999, "invalid year")
         if row["quarter"]:
-            require(1 <= number(row["quarter"], integer=True) <= 4, "invalid quarter")
+            case["quarter"] = number(row["quarter"], integer=True)
+            require(1 <= case["quarter"] <= 4, "invalid quarter")
+        case["recruit_category"] = row["recruit_category"]
         url = row["proposal_url"]
         if url:
             parts = urlsplit(url)
