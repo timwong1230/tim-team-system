@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, CalendarDays, Check, ChevronRight, CircleCheck, ClipboardCheck,
   ExternalLink, History, Pencil, Plus, Search, UserPlus, Users,
@@ -44,11 +44,11 @@ const activities = {
   招募: ["傾招募 (2分)", "新人報考試 (3分)", "新人出code (8分)"],
 };
 const unscored = ["已發送資料", "未能聯絡", "已約下次見面", "改期", "暫停跟進", "完成提醒"];
-const statuses: Record<string, string> = { open: "進行中", won: "已成交", paused: "已暫停", done: "已完成" };
+export const statuses: Record<string, string> = { open: "進行中", won: "已成交", paused: "已暫停", done: "已完成" };
 const short = (id: string) => `#${id.slice(0, 8)}`;
 const pathFor = (id: string) => `/cases/${encodeURIComponent(id)}`;
-const normal = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s/g, "");
-const amount = (value: number) => `$${value.toLocaleString("en-HK", { maximumFractionDigits: 2 })}`;
+export const normal = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s/g, "");
+export const amount = (value: number) => `$${value.toLocaleString("en-HK", { maximumFractionDigits: 2 })}`;
 const field = (data: FormData, key: string) => String(data.get(key) ?? "").trim();
 const message = (error: unknown) => error instanceof Error ? error.message : "連線出錯，請再試。";
 
@@ -215,10 +215,72 @@ function FollowUp({ required = false, date }: { required?: boolean; date?: strin
   </div>;
 }
 
+export function prospectYears(today: string, cases: Case[]) {
+  const year = Number(today.slice(0, 4));
+  const years = new Set([year + 1, year, year - 1, year - 2]);
+  for (const item of cases) if (item.year) years.add(item.year);
+  return [...years].sort((a, b) => b - a);
+}
+
+function ProspectFields({ track, today, cases, profile }: Pick<Props, "today" | "cases"> & {
+  track: Case["track"]; profile?: Profile;
+}) {
+  const categories = new Set(["Organic", "IRP", "MCV"]);
+  if (profile?.recruit_category) categories.add(profile.recruit_category);
+  return <>
+    <div className={s.pair}>
+      <label>名單年份（選填）
+        <select name="year" defaultValue={profile?.year ?? ""}>
+          <option value="">未定</option>
+          {prospectYears(today, profile ? [...cases, profile] : cases).map(year => <option key={year}>{year}</option>)}
+        </select>
+      </label>
+      <label>季度（選填）
+        <select name="quarter" defaultValue={profile?.quarter ?? ""}>
+          <option value="">未定</option>
+          {[1, 2, 3, 4].map(q => <option value={q} key={q}>Q{q}</option>)}
+        </select>
+      </label>
+    </div>
+    {track === "招募" && <label>招募類別（選填）
+      <select name="recruit_category" defaultValue={profile?.recruit_category ?? ""}>
+        <option value="">未分類</option>
+        {[...categories].map(category => <option key={category}>{category}</option>)}
+      </select>
+    </label>}
+  </>;
+}
+
+function FactFind({ initial = "" }: { initial?: string }) {
+  const id = useId();
+  const [text, setText] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function insert() {
+    setBusy(true);
+    setError("");
+    try {
+      const { template } = await api<{ template: string }>("/factfind-template");
+      setText(current => current ? `${current}\n\n${template}` : template);
+    } catch (err) { setError(message(err)); }
+    finally { setBusy(false); }
+  }
+  return <div>
+    <div className={s.header}>
+      <label htmlFor={id}>客戶背景（Fact Find）</label>
+      {!text.includes("【Fact find background】") && <button type="button" className={s.link} onClick={insert} disabled={busy}>
+        <Plus size={16} />{busy ? "載入中…" : `${text ? "喺文末加入" : "加入"} 15 題範本`}
+      </button>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    <textarea id={id} name="factfind" rows={text.length > 200 ? 10 : 5} value={text} onChange={e => setText(e.target.value)} />
+  </div>;
+}
+
 function DetailsFields({ profile }: { profile?: Profile }) {
   return <>
     <label>建議產品<textarea name="selling_products" rows={2} defaultValue={profile?.selling_products} /></label>
-    <label>客戶背景（Fact Find）<textarea name="factfind" rows={5} defaultValue={profile?.factfind} /></label>
+    <FactFind initial={profile?.factfind} />
     <label>現有保障<textarea name="coverage" rows={3} defaultValue={profile?.coverage} /></label>
     <label>計劃書連結（HTTPS）<input type="url" name="proposal_url" maxLength={4096} placeholder="https://" defaultValue={profile?.proposal_url} /></label>
   </>;
@@ -232,6 +294,9 @@ function detailsData(data: FormData, original?: Profile) {
   const proposal_url = field(data, "proposal_url");
   if (proposal_url && !safeProposal(proposal_url)) throw new Error("請填寫完整嘅 HTTPS 計劃書連結。");
   const fields = {
+    year: Number(field(data, "year")) || null,
+    quarter: Number(field(data, "quarter")) || null,
+    recruit_category: data.has("recruit_category") ? field(data, "recruit_category") : original?.recruit_category ?? "",
     fyc: data.has("fyc") ? Number(field(data, "fyc")) : original?.fyc ?? 0,
     selling_products: String(data.get("selling_products") ?? ""),
     factfind: String(data.get("factfind") ?? ""),
@@ -244,7 +309,7 @@ function detailsData(data: FormData, original?: Profile) {
   return Object.fromEntries(changes);
 }
 
-function NewCase({ cases, customer, ...actions }: Actions & { cases: Case[]; customer?: Case }) {
+function NewCase({ cases, today, customer, ...actions }: Actions & Pick<Props, "cases" | "today"> & { customer?: Case }) {
   const [name, setName] = useState(customer?.name ?? "");
   const [track, setTrack] = useState<Case["track"]>("做數");
   const namesake = !customer && name.trim() && cases.some(c => normal(c.name) === normal(name));
@@ -274,6 +339,7 @@ function NewCase({ cases, customer, ...actions }: Actions & { cases: Case[]; cus
           </label>
           <Stage track={track} />
         </div>
+        <ProspectFields cases={cases} today={today} track={track} />
         {track === "做數" && <FycInput />}
         <FollowUp />
         <details className={s.optional}>
@@ -361,11 +427,14 @@ function Detail({ item, cases, today, navigate, ...actions }: Actions & Pick<Pro
       {editing ? (
         <SaveForm {...actions} cancel={() => setEditing(false)} path={pathFor(item.case_id)} method="PATCH" label="儲存修改" notice="已更新個案資料"
           payload={data => ({ ...detailsData(data, item), version: item.version })}>
+          <ProspectFields cases={cases} today={today} track={item.track} profile={item} />
           {item.track === "做數" && <FycInput value={item.fyc} />}
           <DetailsFields profile={item} />
         </SaveForm>
       ) : (
         <dl className={s.facts}>
+          <dt>名單季度</dt><dd>{item.year ?? "未定年份"} · {item.quarter ? `Q${item.quarter}` : "未定季度"}</dd>
+          {item.track === "招募" && <><dt>招募類別</dt><dd>{item.recruit_category || "未分類"}</dd></>}
           {item.track === "做數" && <><dt>預計 FYC</dt><dd>{amount(item.fyc)}</dd></>}
           <dt>建議產品</dt><dd>{item.selling_products || "—"}</dd>
           <dt>客戶背景</dt><dd>{item.factfind || "—"}</dd>
@@ -417,7 +486,7 @@ function Focused({ props, actions }: { props: Props; actions: Actions }) {
   }, [focus]);
   if (error) return <div className={s.error} role="alert">{error}<button className={s.link} onClick={actions.reload}>重新載入</button></div>;
   if (focus && !item) return <p role="status">載入個案中…</p>;
-  if (mode === "new") return <NewCase {...actions} customer={item} cases={cases} />;
+  if (mode === "new") return <NewCase {...actions} customer={item} cases={cases} today={today} />;
   if (!item) return null;
   return mode === "checkin" ? <Checkin {...actions} item={item} today={today} />
     : <Detail {...actions} item={item} cases={cases} today={today} navigate={navigate} />;
