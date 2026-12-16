@@ -127,16 +127,18 @@ M2_TEST_DATABASE_URL=postgresql://127.0.0.1/m2test python -m pytest -q m2_api/te
 `export M2_DEMO_PASSWORD`，再執行 `python -m m2_api.browser_smoke`。每次會新增一個示例個案及一次打卡，
 只適用於可棄置示範環境。CI 用獨立 PostgreSQL 服務，唔需要連接正式資料。
 
-## 正式環境準備（未執行）
+## 正式環境準備（未切換）
 
-1. 需要可執行 Node 同 Python 嘅環境，及獨立 PostgreSQL；Streamlit Community Cloud 本身唔會啟動呢兩個服務。
-   只公開 HTTPS 前端，API 同資料庫留喺私有網絡。限制存取、啟用資料庫傳輸加密及備份、演練還原。
-2. `M2_DATABASE_URL` 只設喺後端。用安裝帳戶執行 `python -m m2_api.db`，
-   服務帳戶只授予所需表格讀寫權限。**唔好執行 demo 或設定 `M2_LOCAL_HTTP`**。
+模擬遷移演練、新 Render 正式庫填法，以及切換前核對清單見 [m2-cutover.md](m2-cutover.md)。  
+**唔好**把測試站或 `m2_staging` 升格做正式庫；**唔好**用根目錄 Polar `render.yaml`。
+
+1. 需要可執行 Node 同 Python 嘅環境，及**獨立收費** PostgreSQL（建議有備份）。
+   Streamlit Community Cloud 本身唔會啟動呢兩個服務。只公開 HTTPS 前端。
+2. `M2_DATABASE_URL` 只設喺後端。先 `python -m m2_api.db`，再用 [transfer](m2-transfer.md) 匯入。
+   **唔好**執行 demo，**唔好**設 `M2_LOCAL_HTTP`／`M2_STAGING_*`。
    登入使用 HttpOnly、Secure cookie；閒置 30 分鐘或登入滿 12 小時需重新登入。
-3. `M2_API_ORIGIN` 在 Next.js **編譯時**設定為受信任嘅內部 API 地址（不含 `/api`，
-   預設 `http://127.0.0.1:8020`）。編譯需包含 `tt_core/data_files/harbour.svg`。
-   代理須轉發 Cookie、Set-Cookie、X-M2 同 X-M2-Viewer，唔好快取 `/api` 或記錄私人內容。
-4. 按[工作表遷移、備份及還原指引](m2-transfer.md)離線驗證、核對資料保留範圍，審核權限同數字。
-   獲確認先暫停原版寫入、備份、完成匯入及對數。未對好唔好開放新版寫入。
+3. Render 正式 Web 可用 `python -m m2_api.production`（Next 對外、API 本機代理）。
+   本機分拆時設 `M2_API_ORIGIN`（不含 `/api`，預設 `http://127.0.0.1:8020`）。
+   編譯需包含 `tt_core/data_files/harbour.svg`。唔好快取 `/api` 或記錄私人內容。
+4. 獲確認先暫停原版寫入、備份、完成匯入及 `verify`。未對好唔好開放新版寫入或改網址。
    如新版已有新增或修改，回退前要先停寫及核對差異，報表 CSV 唔可以用嚟還原完整資料。

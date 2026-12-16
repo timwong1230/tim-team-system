@@ -10,7 +10,10 @@ export default {
   // In staging, FastAPI serves the export and owns /api on the same origin.
   ...(staging ? { output: "export" } : {
     async rewrites() {
-      return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
+      return [
+        { source: "/healthz", destination: `${api}/healthz` },
+        { source: "/api/:path*", destination: `${api}/api/:path*` },
+      ];
     },
     async headers() {
       return [{ source: "/:path*", headers: [

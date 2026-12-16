@@ -50,6 +50,13 @@ async def unavailable(request, exc):
     return JSONResponse({"detail": "暫時連唔到資料庫，請稍後重試。"}, 503)
 
 
+@app.get("/healthz")
+def healthz():
+    with connection() as db:
+        db.execute("SELECT 1 FROM m2_users LIMIT 0")
+    return {"status": "ok"}
+
+
 def metrics(db, user, today):
     owner = user["username"]
     amounts = db.execute("""
