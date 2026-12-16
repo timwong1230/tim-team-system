@@ -17,6 +17,7 @@ from typing import Any
 from tt_core import cache_store
 
 _LOCK = threading.Lock()
+_FLUSH_LOCK = threading.Lock()
 MAX_ITEMS = 500
 
 
@@ -25,14 +26,18 @@ def _path() -> Path:
 
 
 def _read() -> list[dict]:
-    p = _path()
-    if not p.exists():
-        return []
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
+        data = json.loads(_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return []
+    # Never replace an unreadable queue with a new, almost empty one.
+    if not isinstance(data, list) or any(
+        not isinstance(item, dict) or not item.get("qid") or not item.get("sheet")
+        or not item.get("action") or not isinstance(item.get("data"), dict)
+        for item in data
+    ):
+        raise ValueError("Invalid pending writes file")
+    return data
 
 
 def _write(items: list[dict]) -> None:
@@ -65,8 +70,10 @@ def enqueue(
     }
     with _LOCK:
         items = _read()
+        if len(items) >= MAX_ITEMS:
+            raise RuntimeError("Pending writes queue is full")
         items.append(item)
-        _write(items[-MAX_ITEMS:])
+        _write(items)
     return item
 
 
@@ -77,6 +84,11 @@ def pending() -> list[dict]:
 
 def count() -> int:
     return len(pending())
+
+
+def target_id(item: dict) -> str:
+    rid = item["data"].get("id") if item["action"] == "INSERT" else item.get("row_id")
+    return cache_store.normalize_id(rid)
 
 
 def remove(qid: str) -> None:
@@ -105,6 +117,13 @@ def flush(apply_fn) -> dict:
 
     Stops at the first failure so later edits never land before earlier ones.
     """
+    # Only one Streamlit session may replay a snapshot. Keep enqueue available
+    # while waiting for Sheets, including edits to the row being replayed.
+    with _FLUSH_LOCK:
+        return _flush(apply_fn)
+
+
+def _flush(apply_fn) -> dict:
     done = 0
     failed = None
     for item in pending():
@@ -112,13 +131,16 @@ def flush(apply_fn) -> dict:
             ok = bool(apply_fn(item))
             err = "" if ok else "write returned False"
         except Exception as e:  # noqa: BLE001
-            ok, err = False, str(e)
-        if ok:
+            ok, err = False, str(e) or type(e).__name__
+        try:
+            if not ok:
+                mark_failed(item["qid"], err)
+                failed = err
+                break
             remove(item["qid"])
             done += 1
-        else:
-            mark_failed(item["qid"], err)
-            failed = err
+        except OSError as exc:
+            failed = f"本機待同步資料更新失敗：{exc}"
             break
     return {"done": done, "failed": failed, "left": count()}
 

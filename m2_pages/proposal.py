@@ -6,6 +6,9 @@ so it shares app.py globals such as `st`, `user` and `is_leader`.
 
 def page_proposal():
     """見客用：為客戶制作 Full Protection / Saving 計劃書。"""
+    if name := st.session_state.pop("_proposal_prefill", None):
+        st.session_state.pop("prop_last", None)
+        st.session_state["prop_name"] = name
     st.markdown("## 📋 計劃書")
     st.caption(
         "輸入客戶資料 → 揀 Full Protection 或 Saving Plan → 揀產品 → "

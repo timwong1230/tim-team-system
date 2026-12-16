@@ -17,7 +17,8 @@ from tt_core.commission import (
     products_summary,
     qsb_active,
 )
-from tt_core.constants import TEMPLATE_FACTFIND
+from tt_core.constants import TEMPLATE_FACTFIND, TRACK_RECRUIT, TRACK_SALES
+from tt_core import customers
 from tt_core.db import read_data, run_query_gs
 
 LIST_SALES = "sales"
@@ -156,7 +157,9 @@ def add_sales_prospect(
     fyc: float | None = None,
     ytd_fyc: float = 0.0,
     factfind: str = "",
-) -> None:
+    customer_id: str = "",
+    case_id: str = "",
+) -> bool:
     name = str(name or "").strip()
     if not name:
         raise ValueError("必須填寫 Name")
@@ -171,10 +174,11 @@ def add_sales_prospect(
         products_raw = str(selling_products or "").strip()
         fyc_val = float(fyc or 0)
     now = str(datetime.datetime.now())
-    run_query_gs(
+    return run_query_gs(
         "INSERT",
         "prospects",
         {
+            **_links(username, TRACK_SALES, customer_id, case_id),
             "username": username,
             "list_type": LIST_SALES,
             "year": int(year),
@@ -198,7 +202,9 @@ def add_recruit_prospect(
     name: str,
     category: str,
     factfind: str = "",
-) -> None:
+    customer_id: str = "",
+    case_id: str = "",
+) -> bool:
     name = str(name or "").strip()
     cat = str(category or "").strip()
     if not name:
@@ -208,10 +214,11 @@ def add_recruit_prospect(
     if int(quarter) not in QUARTERS:
         raise ValueError("季度必須係 1–4")
     now = str(datetime.datetime.now())
-    run_query_gs(
+    return run_query_gs(
         "INSERT",
         "prospects",
         {
+            **_links(username, TRACK_RECRUIT, customer_id, case_id),
             "username": username,
             "list_type": LIST_RECRUIT,
             "year": int(year),
@@ -227,13 +234,26 @@ def add_recruit_prospect(
     )
 
 
-def update_prospect(row_id: str | int, fields: dict[str, Any]) -> bool:
+def _links(username, track, customer_id, case_id):
+    if case_id:
+        case = customers.find_case(username, customer_id, case_id)
+        if case.track != track or case.prospect_id:
+            raise ValueError("此個案已有名單或軌道不符。")
+    elif customer_id and not customers.case_index(username)["customer_id"].eq(customer_id).any():
+        raise ValueError("未能確認客戶。")
+    return {"customer_id": customer_id or customers.new_id(), "case_id": case_id or customers.new_id()}
+
+
+def update_prospect(row_id: str | int, fields: dict[str, Any], *, username: str) -> bool:
+    customers.owned_row(username, "prospects", row_id)
     allowed = {
         "name",
         "selling_products",
         "fyc",
         "recruit_category",
         "factfind",
+        "coverage",
+        "proposal_url",
         "year",
         "quarter",
         "premiums",
@@ -258,7 +278,8 @@ def update_prospect(row_id: str | int, fields: dict[str, Any]) -> bool:
     return bool(run_query_gs("UPDATE", "prospects", payload, row_id=row_id))
 
 
-def delete_prospect(row_id: str | int) -> bool:
+def delete_prospect(row_id: str | int, *, username: str) -> bool:
+    customers.owned_row(username, "prospects", row_id)
     return bool(run_query_gs("DELETE", "prospects", row_id=row_id))
 
 

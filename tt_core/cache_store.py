@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -157,12 +158,9 @@ def normalize_id(value: Any) -> str:
     text = str(value).strip()
     if not text or text.lower() in {"nan", "none", "nat"}:
         return ""
-    try:
-        num = float(text)
-        if num.is_integer():
-            return str(int(num))
-    except (TypeError, ValueError):
-        pass
+    # Don't round long IDs through float or interpret opaque IDs like "1e3".
+    if re.fullmatch(r"[+-]?\d+(?:\.0+)?", text):
+        return str(int(text.partition(".")[0]))
     return text
 
 
