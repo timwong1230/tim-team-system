@@ -159,10 +159,12 @@ export default function ClientBook() {
       {(data.reminders.birthdays.length > 0 || data.reminders.renewals.length > 0) && (
         <section className="card">
           <h2>今日／近期提醒</h2>
+          <p className="sub">每個提醒都可直接開客戶卡下載救命紙。</p>
           {data.reminders.birthdays.map(b => (
             <div className={`row ${s.item}`} key={`b-${b.person_key}`}>
               <Cake size={16}/><strong>{b.display_name}</strong><span>生日</span>
               <a href={b.wa_url} target="_blank" rel="noreferrer">開 WhatsApp <ExternalLink size={14}/></a>
+              <button className="link" disabled={busy} onClick={() => openPerson(b.person_key)}>救命紙</button>
             </div>
           ))}
           {data.reminders.renewals.map(r => (
@@ -171,6 +173,7 @@ export default function ClientBook() {
               <strong>{r.display_name}</strong>
               <span>保單 {r.policy_no} · {r.premium_due}（餘 {r.days_left} 日）</span>
               <a href={r.wa_url} target="_blank" rel="noreferrer">續保訊息 <ExternalLink size={14}/></a>
+              <button className="link" disabled={busy} onClick={() => openPerson(r.person_key)}>救命紙</button>
             </div>
           ))}
         </section>
