@@ -162,7 +162,7 @@ def render_install_guide(*, compact: bool = False) -> None:
 
 _NAV_ICONS = {
     "🏠": "home", "🧠": "auto_awesome", "📊": "dashboard", "🔄": "sync",
-    "📋": "contacts", "📝": "edit_calendar", "🏅": "leaderboard",
+    "📋": "contacts", "🗂️": "folder_shared", "📝": "edit_calendar", "🏅": "leaderboard",
     "🎁": "redeem", "📁": "folder_open", "🧰": "work_outline",
     "🎯": "group_add", "👥": "manage_accounts", "🩺": "monitor_heart", "👤": "person",
 }

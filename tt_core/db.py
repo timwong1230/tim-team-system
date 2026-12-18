@@ -47,6 +47,9 @@ CORE_SHEETS = [
     "common_forms",
     "prospects",
     "coach_knowledge",
+    "book_people",
+    "book_covers",
+    "book_log",
 ]
 
 

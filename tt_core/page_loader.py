@@ -33,6 +33,7 @@ PAGE_MODULES: tuple[str, ...] = (
     "medical_finance",
     "recruit_compare",
     "prospects",
+    "client_book",
     "profile",
     "system_health",
     "accounts",
