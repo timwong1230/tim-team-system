@@ -2,7 +2,7 @@
 
 import {
   Activity, ArrowRight, BookOpenCheck, BriefcaseBusiness, ChartNoAxesCombined, ChevronRight,
-  CircleUserRound, ClipboardList, FileText, FolderOpen, Gift, HeartPulse, House, Landmark,
+  CircleUserRound, ClipboardList, ContactRound, FileText, FolderOpen, Gift, HeartPulse, House, Landmark,
   LayoutDashboard, Newspaper, Plus, RefreshCw, Scale, ShieldCheck, Sparkles, Target,
   Trophy, UserRound, UserRoundCog, Users, Wallet,
 } from "lucide-react";
@@ -10,7 +10,8 @@ import type { Navigate } from "./page";
 
 export const menu = {
   home: ["我的主頁", House], list: ["客戶中心", UserRound], checkin: ["打卡", Plus], coach: ["AI Tim", Sparkles],
-  prospects: ["準客戶名單", ClipboardList], dashboard: ["團隊業績", LayoutDashboard],
+  prospects: ["準客戶名單", ClipboardList], book: ["在保客戶", ContactRound],
+  dashboard: ["團隊業績", LayoutDashboard],
   ranking: ["龍虎榜", Trophy], sales: ["銷售進度", ChartNoAxesCombined], plan: ["MDRT 試算", Target],
   tools: ["客戶工具", BriefcaseBusiness], resources: ["業務資源", FolderOpen],
   proposals: ["計劃書", FileText, "揀選產品、整理建議及製作 PDF"],
@@ -29,7 +30,7 @@ export const menu = {
 
 export type MenuKey = keyof typeof menu;
 export const pinned = ["home","list","checkin","coach"] as const;
-export const business = ["prospects","dashboard","ranking","sales","plan"] as const;
+export const business = ["prospects","book","dashboard","ranking","sales","plan"] as const;
 export const tools = ["proposals","gap","cashflow","medical","pfin","underwriting"] as const;
 export const resources = ["news","offers","forms","recruit"] as const;
 export const admin = ["team","reports","accounts","health"] as const;

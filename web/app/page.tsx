@@ -17,6 +17,7 @@ const Reports = lazy(() => import("./Reports"));
 const Resources = lazy(() => import("./Resources"));
 const Intelligence = lazy(() => import("./Intelligence"));
 const Settings = lazy(() => import("./Settings"));
+const ClientBook = lazy(() => import("./ClientBook"));
 
 export type Page = MenuKey | "detail" | "new";
 export type Navigate = (page: Page, id?: string) => void;
@@ -175,6 +176,7 @@ function Workspace({ user, expired }: { user: User; expired: () => void }) {
         {view.page === "team" && user.role === "Leader" && <Team overview={data.overview}/>}
         {(page === "tools" || page === "resources") && <ToolHub page={page} navigate={navigate}/>}
         {page === "prospects" && <Prospects cases={data.cases} today={data.overview.today} navigate={navigate} refresh={refresh}/>}
+        {page === "book" && <ClientBook/>}
         {(page === "dashboard" || page === "ranking") && <Performance key={`${page}${revision}`} page={page} user={user}/>}
         {(page === "cashflow" || page === "gap" || page === "medical" || page === "pfin") && <Calculators key={page} page={page}/>}
         {page === "proposals" && <Proposals/>}
