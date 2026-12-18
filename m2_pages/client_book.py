@@ -88,27 +88,76 @@ def page_client_book():
     m4.metric("30 日內續保", data["summary"]["renewals_30d"])
     m5.metric("有 upsell", data["summary"]["upsell_count"])
 
+    pdf_cache: dict = {}
+
+    def _lifesaver_bytes(person_key: str):
+        """Build PDF once per person_key for this render (reminders may repeat)."""
+        if person_key in pdf_cache:
+            return pdf_cache[person_key]
+        detail = store.person_detail(username, person_key)
+        if not detail:
+            return None
+        pdf = build_lifesaver_pdf(
+            person=detail["person"],
+            policies=detail["policies"],
+            pillars=detail["pillars"],
+            upsell=detail["upsell"],
+            agent=username,
+        )
+        name = detail["person"].get("display_name") or "client"
+        pdf_cache[person_key] = (pdf, name, detail)
+        return pdf_cache[person_key]
+
+    def _pdf_button(person_key: str, *, key: str):
+        try:
+            packed = _lifesaver_bytes(person_key)
+            if not packed:
+                st.caption("搵唔到客戶詳情。")
+                return
+            pdf, name, _ = packed
+            st.download_button(
+                "下載救命紙 PDF",
+                data=pdf,
+                file_name=f"救命紙-{name}.pdf",
+                mime="application/pdf",
+                key=key,
+                use_container_width=True,
+            )
+        except Exception as e:
+            st.error(f"PDF：{e}")
+
     birthdays = data["reminders"]["birthdays"]
     renewals = data["reminders"]["renewals"]
     if birthdays or renewals:
         st.markdown("### 今日／近期提醒")
+        st.caption("每個提醒都可直接下載該客人嘅救命紙。")
         for b in birthdays:
-            c1, c2 = st.columns([3, 1])
-            c1.write(f"🎂 **{b['display_name']}** 今日生日")
-            c2.link_button("開 WhatsApp", b["wa_url"], use_container_width=True)
+            st.write(f"🎂 **{b['display_name']}** 今日生日")
+            c1, c2 = st.columns(2)
+            with c1:
+                st.link_button("開 WhatsApp", b["wa_url"], use_container_width=True)
+            with c2:
+                _pdf_button(b["person_key"], key=f"book_pdf_bday_{b['person_key']}")
             with st.expander(f"生日訊息 · {b['display_name']}", expanded=False):
                 st.code(b["whatsapp"])
         for r in renewals:
-            c1, c2 = st.columns([3, 1])
-            c1.write(
+            st.write(
                 f"⏰ **{r['display_name']}** · 保單 `{r['policy_no']}` · "
                 f"{r['premium_due']}（餘 {r['days_left']} 日）"
             )
-            c2.link_button("續保 WhatsApp", r["wa_url"], use_container_width=True)
+            c1, c2 = st.columns(2)
+            with c1:
+                st.link_button("續保 WhatsApp", r["wa_url"], use_container_width=True)
+            with c2:
+                _pdf_button(
+                    r["person_key"],
+                    key=f"book_pdf_ren_{r['person_key']}_{r['policy_no']}",
+                )
             with st.expander(f"續保訊息 · {r['policy_no']}", expanded=False):
                 st.code(r["whatsapp"])
 
     st.markdown("### 客戶名單")
+    st.caption("撳開客人 → 最頂有「下載救命紙 PDF」。")
     query = st.text_input("搜尋姓名／電話", key="book_search").strip().lower()
     people = data["people"]
     if query:
@@ -137,6 +186,20 @@ def page_client_book():
                 st.caption(" · ".join(
                     x for x in [person.get("phone"), person.get("email"), person.get("dob")] if x
                 ))
+                b1, b2, b3 = st.columns(3)
+                with b1:
+                    _pdf_button(p["person_key"], key=f"book_pdf_{p['person_key']}")
+                b2.link_button(
+                    "生日 WhatsApp",
+                    detail["whatsapp"]["birthday"]["url"],
+                    use_container_width=True,
+                )
+                if detail["whatsapp"].get("upsell"):
+                    b3.link_button(
+                        "Upsell WhatsApp",
+                        detail["whatsapp"]["upsell"]["url"],
+                        use_container_width=True,
+                    )
                 pillars = detail["pillars"]
                 st.write(
                     "四大保障："
@@ -159,36 +222,6 @@ def page_client_book():
                                 else ""
                             )
                         )
-                b1, b2, b3 = st.columns(3)
-                try:
-                    pdf = build_lifesaver_pdf(
-                        person=person,
-                        policies=detail["policies"],
-                        pillars=detail["pillars"],
-                        upsell=detail["upsell"],
-                        agent=username,
-                    )
-                    b1.download_button(
-                        "下載救命紙 PDF",
-                        data=pdf,
-                        file_name=f"救命紙-{person['display_name'] or 'client'}.pdf",
-                        mime="application/pdf",
-                        key=f"book_pdf_{p['person_key']}",
-                        use_container_width=True,
-                    )
-                except Exception as e:
-                    b1.error(f"PDF：{e}")
-                b2.link_button(
-                    "生日 WhatsApp",
-                    detail["whatsapp"]["birthday"]["url"],
-                    use_container_width=True,
-                )
-                if detail["whatsapp"].get("upsell"):
-                    b3.link_button(
-                        "Upsell WhatsApp",
-                        detail["whatsapp"]["upsell"]["url"],
-                        use_container_width=True,
-                    )
                 for r in detail["whatsapp"].get("renewals") or []:
                     st.link_button(
                         f"續保 WhatsApp · {r['policy_no']}",
