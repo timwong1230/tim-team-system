@@ -1028,3 +1028,125 @@ def _draw_hero_metrics(pdf, items: list[str]) -> None:
             pdf.set_line_width(0.2)
             pdf.line(x + col_w, y + 3, x + col_w, y + h - 3)
     pdf.set_y(y + h + 4)
+
+
+def build_lifesaver_pdf(
+    *,
+    person: dict[str, Any] | None = None,
+    policies: list[dict[str, Any]] | None = None,
+    pillars: list[dict[str, Any]] | None = None,
+    upsell: list[str] | None = None,
+    agent: str = "",
+    footer: str = "",
+) -> bytes:
+    """救命紙 = emergency policy card (A) + pillar gap overview (B)."""
+    from tt_core.client_book import COMPANY
+
+    person = person or {}
+    policies = list(policies or [])
+    pillars = list(pillars or [])
+    upsell = list(upsell or [])
+    name = (
+        person.get("display_name")
+        or person.get("name_zh")
+        or person.get("name_en")
+        or "客戶"
+    )
+    pdf, note = _make_pdf(footer_note=footer)
+    _draw_title(pdf, "救命紙／保障摘要")
+
+    _section_title(pdf, "客戶資料")
+    info = [("客戶姓名", name)]
+    if person.get("name_en") and person.get("name_zh"):
+        info.append(("英文姓名", str(person.get("name_en"))))
+    if person.get("dob"):
+        info.append(("出生日期", str(person.get("dob"))[:10]))
+    if person.get("phone"):
+        info.append(("手提電話", str(person.get("phone"))))
+    if person.get("email"):
+        info.append(("電郵", str(person.get("email"))))
+    if agent:
+        info.append(("顧問", agent))
+    info.append(("保險公司", COMPANY))
+    info.append(("日期", datetime.now().strftime("%Y-%m-%d %H:%M")))
+    _draw_client_info_box(pdf, info)
+
+    _section_title(pdf, f"保單一覽（{len(policies)} 張）")
+    if not policies:
+        pdf.set_font("ttcjk", size=10)
+        pdf.set_text_color(*_MUTED)
+        pdf.multi_cell(pdf.epw, 6, "暫未有生效保單資料。")
+        pdf.ln(2)
+    for pol in policies:
+        _ensure_space(pdf, 28)
+        y0 = pdf.get_y()
+        benefits = pol.get("benefits") or []
+        h = 18 + 5.5 * max(1, len(benefits))
+        _rrect(pdf, pdf.l_margin, y0, pdf.epw, h, fill=_SOFT, draw=_LINE, radius=3)
+        pdf.set_xy(pdf.l_margin + 4, y0 + 3)
+        pdf.set_font("ttcjk", size=11)
+        pdf.set_text_color(*_INK)
+        pdf.multi_cell(pdf.epw - 8, 6, f"保單 {pol.get('policy_no') or '—'}")
+        pdf.set_x(pdf.l_margin + 4)
+        pdf.set_font("ttcjk", size=8.5)
+        pdf.set_text_color(*_MUTED)
+        meta = [
+            str(pol.get("policy_status") or ""),
+            str(pol.get("payment_cycle") or ""),
+            f"到期 {pol.get('premium_due')}" if pol.get("premium_due") else "",
+            f"{pol.get('currency') or ''} {float(pol.get('premium_total') or 0):,.2f}".strip(),
+        ]
+        pdf.multi_cell(pdf.epw - 8, 5, " · ".join(x for x in meta if x))
+        for b in benefits:
+            pdf.set_x(pdf.l_margin + 4)
+            pdf.set_text_color(*_TEXT)
+            pdf.set_font("ttcjk", size=9)
+            pillar = str(b.get("pillar") or "")
+            label = f"• [{pillar.replace('保險', '')}] {b.get('name') or ''}"
+            if b.get("premium"):
+                label += f"  {pol.get('currency') or ''} {float(b.get('premium') or 0):,.2f}"
+            pdf.multi_cell(pdf.epw - 8, 5.2, _fit(pdf, label, pdf.epw - 10))
+        pdf.set_y(y0 + h + 3)
+
+    if pillars:
+        _section_title(pdf, "四大保障（有／無）")
+        have = [p for p in pillars if p.get("status") != "missing"]
+        miss = [p for p in pillars if p.get("status") == "missing"]
+        if have:
+            for p in have:
+                short = str(p.get("短名") or p.get("保單類型") or "")
+                _draw_coverage_card(
+                    pdf,
+                    title=short,
+                    status=str(p.get("status") or "ok"),
+                    have=1.0,
+                    need=1.0,
+                    premium=0,
+                    policies=[{"保險公司": COMPANY, "類型": "已有", "保額": 0, "保費": 0}],
+                )
+        if miss:
+            _section_title(pdf, f"可考慮補齊（{len(miss)}）")
+            for p in miss:
+                short = str(p.get("短名") or str(p.get("保單類型") or "").replace("保險", ""))
+                color, icon = _pillar_theme(short)
+                _draw_gap_card(pdf, title=f"{short}保障", color=color, icon=icon)
+
+    if upsell:
+        _section_title(pdf, "Upsell 提示（只供顧問）")
+        pdf.set_font("ttcjk", size=10)
+        pdf.set_text_color(*_TEXT)
+        pdf.multi_cell(
+            pdf.epw,
+            6,
+            "缺口：" + "、".join(u.replace("保險", "") for u in upsell)
+            + "。其他公司保單請同事自行同客戶核實後補入。",
+        )
+
+    _draw_disclaimer_bar(
+        pdf,
+        footer
+        or note
+        or "本頁只整理公司 portal 匯出資料，方便緊急查閱同銷售參考；"
+        "並非正式保單或財務建議。詳情以保險公司紀錄為準。",
+    )
+    return _pdf_bytes(pdf)

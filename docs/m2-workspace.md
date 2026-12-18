@@ -129,6 +129,8 @@ M2_TEST_DATABASE_URL=postgresql://127.0.0.1/m2test python -m pytest -q m2_api/te
 
 ## 正式環境準備（未切換）
 
+在保客戶（portal CSV 匯入、救命紙、續保／生日 WhatsApp 草稿）見 [m2-client-book.md](m2-client-book.md)。
+
 模擬遷移演練、新 Render 正式庫填法，以及切換前核對清單見 [m2-cutover.md](m2-cutover.md)。  
 **唔好**把測試站或 `m2_staging` 升格做正式庫；**唔好**用根目錄 Polar `render.yaml`。
 

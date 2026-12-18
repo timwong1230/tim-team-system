@@ -1,0 +1,42 @@
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px;
+}
+.metrics strong { font-size: clamp(18px, 3cqi, 26px); }
+.metrics span { color: var(--muted); font-size: 13px; }
+.people { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.people button {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 2px;
+}
+.people .tag {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+  width: fit-content;
+}
+.item { flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.pillars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; }
+.pillars li[data-status="missing"] { color: #b42318; }
+.pillars li[data-status="ok"] { color: #067647; }
+.policy { border-top: 1px solid var(--line); padding: 10px 0; display: grid; gap: 4px; }
+.tight { gap: 6px; }
+.detail { position: relative; }
+@media (max-width: 720px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pillars { grid-template-columns: minmax(0, 1fr); }
+}
