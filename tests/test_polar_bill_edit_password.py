@@ -91,6 +91,12 @@ def test_reopen_paid_bill_requires_edit_password():
         assert sess["status"] == "open"
         assert sess["business_date"]  # kept for same-night re-close
         original_biz = sess["business_date"]
+        opened_at = sess["opened_at"]
+        first_closed_at = sess["first_closed_at"]
+        assert opened_at
+        assert first_closed_at  # preserved across reopen
+        assert int(sess["edit_count"] or 0) == 1
+        assert sess["last_edited_at"]
         conn.close()
 
         bill_page = client.get(body["redirect"])
@@ -132,4 +138,25 @@ def test_reopen_paid_bill_requires_edit_password():
         assert sess2["status"] == "closed"
         assert sess2["business_date"] == original_biz
         assert sess2["payment_method"] == "Visa"
+        assert sess2["opened_at"] == opened_at
+        assert sess2["first_closed_at"] == first_closed_at
+        assert int(sess2["edit_count"] or 0) == 1
+        assert sess2["last_edited_at"]
+        assert sess2["closed_at"]
+        # Reports surfaces open + edit audit (HK HH:MM).
+        from datetime import date
+
+        report = reports.daily_sales_report(
+            conn, date.fromisoformat(original_biz), use_snapshot_fallback=False
+        )
+        row = next(r for r in report["sessions"] if r["session_id"] == session_id)
+        assert row["opened_at"]
+        assert row["edit_count"] == 1
+        assert row["last_edited_at"]
+        assert row["first_closed_at"]
         conn.close()
+
+        reports_page2 = client.get(f"/staff/reports?pin={pin}&date={original_biz}")
+        assert reports_page2.status_code == 200
+        assert b"Opened" in reports_page2.content
+        assert b"Edited" in reports_page2.content

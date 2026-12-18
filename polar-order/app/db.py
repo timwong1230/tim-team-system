@@ -45,6 +45,10 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
         ("sessions", "ff_party", "INTEGER NOT NULL DEFAULT 0"),
         ("sessions", "ff_expected", "INTEGER NOT NULL DEFAULT 0"),
         ("sessions", "ff_default_price", "REAL"),
+        # Bill audit: first open stays on opened_at; reopen-edit stamps these.
+        ("sessions", "edit_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("sessions", "last_edited_at", "TEXT"),
+        ("sessions", "first_closed_at", "TEXT"),
         ("orders", "created_by", "TEXT"),
         ("orders", "deliver_table_id", "INTEGER"),
         ("orders", "gift_message", "TEXT"),
