@@ -54,7 +54,13 @@
         {% if s.is_boss %}
         <span class="muted" style="margin-left:6px;color:var(--gold)">Boss</span>
         {% endif %}
-        <div class="muted">{{ s.closed_at }} · party {{ s.party_size }}{% if s.discount_percent %} · {{ s.discount_percent|int }}% off{% endif %}</div>
+        <div class="muted">
+          {% if s.opened_at %}Opened {{ s.opened_at }} · {% endif %}Closed {{ s.closed_at }}
+          {% if s.edit_count and s.edit_count > 0 %}
+          · Edited{% if s.last_edited_at %} {{ s.last_edited_at }}{% endif %} ×{{ s.edit_count }}{% if s.first_closed_at and s.first_closed_at != s.closed_at %} · 1st close {{ s.first_closed_at }}{% endif %}
+          {% endif %}
+          · party {{ s.party_size }}{% if s.discount_percent %} · {{ s.discount_percent|int }}% off{% endif %}
+        </div>
         {% if s.is_boss %}
         <div class="muted" style="margin-top:6px">{{ s.payment_method or 'Credit' }} · not in sales</div>
         {% elif s.payments and s.payments|length >= 2 %}

@@ -2265,6 +2265,12 @@ def close_bill(
     if "business_date" in session.keys() and session["business_date"]:
         existing_biz = str(session["business_date"]).strip()[:10] or None
     biz = existing_biz or business_date(datetime.now(HK)).isoformat()
+    # Preserve first Mark-paid time across later Edit → re-close cycles.
+    first_closed = None
+    if "first_closed_at" in session.keys() and session["first_closed_at"]:
+        first_closed = str(session["first_closed_at"])
+    else:
+        first_closed = now
     guest_name = session["guest_name"] if session["guest_name"] else None
     receipt_rel = generate_receipt_pdf(
         session_id=session["id"],
@@ -2283,6 +2289,7 @@ def close_bill(
         UPDATE sessions SET
           status = 'closed',
           closed_at = ?,
+          first_closed_at = ?,
           discount_percent = ?,
           subtotal = ?,
           snack_charge = ?,
@@ -2296,6 +2303,7 @@ def close_bill(
         """,
         (
             now,
+            first_closed,
             bill["discount_percent"],
             bill["subtotal"],
             bill["snack_charge"],
@@ -2366,7 +2374,9 @@ def staff_reopen_session_for_edit(session_id: int, body: StaffReopenEditIn):
     # so the live tab stays open and staff can still change the historical credit.
     alongside = bool(open_sess and int(open_sess["id"]) != int(session_id))
     edit_status = "editing" if alongside else "open"
-    # Keep business_date so re-close stays on the original night.
+    edited_at = utc_now()
+    # Keep business_date + opened_at + first_closed_at so audit survives re-close.
+    # Stamp edit_count / last_edited_at so Reports can show open vs edit times.
     conn.execute(
         """
         UPDATE sessions SET
@@ -2379,10 +2389,12 @@ def staff_reopen_session_for_edit(session_id: int, body: StaffReopenEditIn):
           snack_charge = NULL,
           service_charge = NULL,
           discount_amount = NULL,
-          total = NULL
+          total = NULL,
+          edit_count = COALESCE(edit_count, 0) + 1,
+          last_edited_at = ?
         WHERE id = ?
         """,
-        (edit_status, session_id),
+        (edit_status, edited_at, session_id),
     )
     conn.execute("DELETE FROM session_payments WHERE session_id = ?", (session_id,))
     # Orders stay non-cancelled so staff can edit qty / add items, then Mark paid again.
@@ -2391,7 +2403,7 @@ def staff_reopen_session_for_edit(session_id: int, body: StaffReopenEditIn):
         UPDATE orders SET status = 'placed', updated_at = ?
         WHERE session_id = ? AND status = 'served'
         """,
-        (utc_now(), session_id),
+        (edited_at, session_id),
     )
     conn.commit()
     # Refresh that night's snapshot without this bill until they re-close.

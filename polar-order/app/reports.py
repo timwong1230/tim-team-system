@@ -142,6 +142,30 @@ def daily_sales_report(
                 # Legacy single-tender rows (no session_payments yet).
                 if method != SPLIT_PAYMENT_METHOD:
                     by_method[method] = round(by_method.get(method, 0) + amt, 1)
+        opened_hhmm = None
+        if "opened_at" in s.keys() and s["opened_at"]:
+            try:
+                opened_hhmm = _parse_iso(s["opened_at"]).strftime("%H:%M")
+            except Exception:
+                opened_hhmm = None
+        edit_count = 0
+        if "edit_count" in s.keys() and s["edit_count"] is not None:
+            try:
+                edit_count = int(s["edit_count"] or 0)
+            except (TypeError, ValueError):
+                edit_count = 0
+        last_edited_hhmm = None
+        if edit_count > 0 and "last_edited_at" in s.keys() and s["last_edited_at"]:
+            try:
+                last_edited_hhmm = _parse_iso(s["last_edited_at"]).strftime("%H:%M")
+            except Exception:
+                last_edited_hhmm = None
+        first_closed_hhmm = None
+        if "first_closed_at" in s.keys() and s["first_closed_at"]:
+            try:
+                first_closed_hhmm = _parse_iso(s["first_closed_at"]).strftime("%H:%M")
+            except Exception:
+                first_closed_hhmm = None
         rows.append(
             {
                 "session_id": s["id"],
@@ -154,6 +178,10 @@ def daily_sales_report(
                 "payments": pays,
                 "total": amt,
                 "closed_at": closed.strftime("%H:%M"),
+                "opened_at": opened_hhmm,
+                "first_closed_at": first_closed_hhmm,
+                "edit_count": edit_count,
+                "last_edited_at": last_edited_hhmm,
                 "receipt_path": s["receipt_path"],
                 "is_boss": is_boss,
             }
