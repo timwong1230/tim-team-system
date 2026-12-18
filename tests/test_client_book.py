@@ -56,15 +56,23 @@ def test_birthday_and_whatsapp():
 
 
 def test_lifesaver_pdf_bytes():
+    from tt_core.client_pdf import pillar_status_pie_png
+
     parsed = book.parse_portal_csv(SAMPLE.read_bytes())
     person = parsed["people"][0]
     covers = [c for c in parsed["covers"] if c["person_key"] == person["person_key"]]
+    pillars = book.pillars_for_covers(covers)
+    pie = pillar_status_pie_png(pillars)
+    assert pie.startswith(b"\x89PNG")
+    assert len(pie) > 1000
     pdf = build_lifesaver_pdf(
         person=person,
         policies=book.group_policies(covers),
-        pillars=book.pillars_for_covers(covers),
+        pillars=pillars,
         upsell=book.upsell_opportunities(covers),
         agent="Demo",
     )
     assert pdf.startswith(b"%PDF")
-    assert len(pdf) > 500
+    # Pie PNG is embedded as an image XObject
+    assert b"/Image" in pdf or b"XObject" in pdf
+    assert len(pdf) > 8_000
