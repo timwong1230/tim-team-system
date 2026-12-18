@@ -9,6 +9,11 @@
 
 其他公司保單唔喺 portal 檔入面，要同事自己同客戶溝通後再補（暫用手記／保障缺口工具）。
 
+## Streamlit 舊站
+
+選單 **🗂️ 在保客戶**（Member／Leader）。資料存 Google Sheets：`book_people`／`book_covers`／`book_log`。  
+第一次匯入會自動建表；確認匯入會覆寫**該登入帳戶**嘅冊，唔影響其他同事。
+
 ## 匯入格式
 
 預期欄位同 FWD portal 匯出一致（見 `templates/fwd_client_list_sample.csv`）：

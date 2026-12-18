@@ -1234,6 +1234,7 @@ else:
         "📊 團隊 Dashboard",
         "👤 客戶中心",
         "📋 準客戶名單",
+        "🗂️ 在保客戶",
         "📝 打卡 Check-in",
         "🏅 龍虎榜",
         "🎁 季度優惠 & 獎賞",
@@ -1258,6 +1259,7 @@ if is_guest:
         "👤 客戶中心",
         "📊 團隊 Dashboard",
         "📋 準客戶名單",
+        "🗂️ 在保客戶",
         "📝 打卡 Check-in",
         "🏅 龍虎榜",
         "🔄 業績報告同步",
@@ -1466,6 +1468,8 @@ elif "保險公司新人" in menu or "Package 對比" in menu:
     _safe_page("招募工具", page_recruit_tools)
 elif "準客戶名單" in menu or "Prospect List" in menu:
     _safe_page("準客戶名單", page_prospect_list)
+elif "在保客戶" in menu:
+    _safe_page("在保客戶", page_client_book)
 elif "帳戶管理" in menu:
     if is_leader:
         _safe_page("帳戶管理", page_accounts)
