@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import math
 import os
 import re
 from tempfile import NamedTemporaryFile
@@ -286,6 +288,108 @@ def _pillar_theme(name: str) -> tuple[tuple[int, int, int], str]:
 def _ensure_space(pdf, need: float) -> None:
     if pdf.get_y() + need > pdf.page_break_trigger:
         pdf.add_page()
+
+
+_STATUS_PIE_COLORS = {
+    "ok": (5, 150, 105),       # #059669 — matches protection_gap pie
+    "short": (217, 119, 6),    # #D97706
+    "missing": (220, 38, 38),  # #DC2626
+}
+_STATUS_PIE_LABELS = {
+    "ok": "已有",
+    "short": "不足",
+    "missing": "未有",
+}
+
+
+def pillar_status_pie_png(pillars: list[dict[str, Any]], *, size: int = 520) -> bytes:
+    """Raster donut pie for PDF embed — 4 equal slices, colour = coverage status."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    pillars = list(pillars or [])
+    if not pillars:
+        pillars = [{"短名": "—", "status": "missing", "status_label": "未有"}]
+
+    # Wide canvas: pie left, legend right (same idea as Streamlit svg_pillar_status_pie)
+    w, h = size + 280, size + 24
+    img = Image.new("RGB", (w, h), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    try:
+        font_lg = ImageFont.truetype(resolve_cjk_font(), 36)
+        font_sm = ImageFont.truetype(resolve_cjk_font(), 22)
+        font_tiny = ImageFont.truetype(resolve_cjk_font(), 18)
+    except Exception:
+        font_lg = font_sm = font_tiny = ImageFont.load_default()
+
+    cx = cy = size // 2 + 8
+    outer_r = size * 0.38
+    inner_r = size * 0.20
+    box = [cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r]
+    n = max(1, len(pillars))
+    sweep = 360.0 / n
+    angle = -90.0
+    ready = sum(1 for p in pillars if p.get("status") == "ok")
+
+    for p in pillars:
+        status = str(p.get("status") or "missing")
+        color = _STATUS_PIE_COLORS.get(status, _STATUS_PIE_COLORS["missing"])
+        if sweep >= 359.9:
+            draw.ellipse(box, fill=color)
+        else:
+            draw.pieslice(box, start=angle, end=angle + sweep, fill=color)
+        angle += sweep
+
+    draw.ellipse(
+        [cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r],
+        fill=(255, 255, 255),
+    )
+    center = f"{ready}/{n}"
+    # Center labels
+    tb = draw.textbbox((0, 0), center, font=font_lg)
+    draw.text(
+        (cx - (tb[2] - tb[0]) / 2, cy - 28),
+        center,
+        fill=(17, 24, 39),
+        font=font_lg,
+    )
+    sub = "類已有"
+    tb2 = draw.textbbox((0, 0), sub, font=font_tiny)
+    draw.text(
+        (cx - (tb2[2] - tb2[0]) / 2, cy + 12),
+        sub,
+        fill=(107, 114, 128),
+        font=font_tiny,
+    )
+
+    lx = size + 28
+    ly = 36
+    for p in pillars:
+        status = str(p.get("status") or "missing")
+        color = _STATUS_PIE_COLORS.get(status, _STATUS_PIE_COLORS["missing"])
+        short = str(p.get("短名") or p.get("保單類型") or "").replace("保險", "")
+        label = str(p.get("status_label") or _STATUS_PIE_LABELS.get(status, status))
+        draw.rounded_rectangle([lx, ly + 4, lx + 16, ly + 20], radius=2, fill=color)
+        draw.text((lx + 28, ly), f"{short} · {label}", fill=(55, 65, 81), font=font_sm)
+        ly += 42
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _draw_pillar_status_pie(pdf, pillars: list[dict[str, Any]]) -> None:
+    """Embed the 4-pillar status pie under the section title."""
+    if not pillars:
+        return
+    _ensure_space(pdf, 78)
+    try:
+        png = pillar_status_pie_png(pillars)
+    except Exception:
+        return
+    y0 = pdf.get_y()
+    # ~88mm wide keeps pie + legend readable on A4
+    pdf.image(io.BytesIO(png), x=pdf.l_margin, y=y0, w=min(pdf.epw, 170))
+    pdf.set_y(y0 + 72)
 
 
 def _draw_coverage_card(
@@ -1109,10 +1213,12 @@ def build_lifesaver_pdf(
         pdf.set_y(y0 + h + 3)
 
     if pillars:
-        _section_title(pdf, "四大保障（有／無）")
+        _section_title(pdf, "四大保障現況")
+        _draw_pillar_status_pie(pdf, pillars)
         have = [p for p in pillars if p.get("status") != "missing"]
         miss = [p for p in pillars if p.get("status") == "missing"]
         if have:
+            _section_title(pdf, f"已有保障（{len(have)}）")
             for p in have:
                 short = str(p.get("短名") or p.get("保單類型") or "")
                 _draw_coverage_card(

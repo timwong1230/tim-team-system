@@ -21,12 +21,13 @@ def test_combined_source_includes_page():
     combined = combined_source(app)
     assert "def page_client_book" in combined
     assert "在保客戶" in combined
-    assert "下載救命紙 PDF" in combined
+    assert "開啟救命紙 PDF" in combined
     page = Path(__file__).resolve().parents[1].joinpath("m2_pages/client_book.py").read_text(
         encoding="utf-8"
     )
     assert "book_pdf_ren_" in page
-    assert "每個提醒都可直接下載該客人嘅救命紙" in page
+    assert "直接開啟救命紙" in page
+    assert "Open in Preview" in page
 
 
 def test_store_overview_empty(monkeypatch):

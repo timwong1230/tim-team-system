@@ -67,6 +67,10 @@ def page_client_book():
                             filename=preview.get("filename") or "",
                         )
                     st.session_state.pop("_book_preview", None)
+                    st.session_state.pop("_book_pdf_ready", None)
+                    for k in list(st.session_state.keys()):
+                        if str(k).startswith("_book_pdf_show_"):
+                            del st.session_state[k]
                     st.success(
                         f"已匯入 {result['person_count']} 人、"
                         f"{result['policy_count']} 張保單。"
@@ -88,12 +92,11 @@ def page_client_book():
     m4.metric("30 日內續保", data["summary"]["renewals_30d"])
     m5.metric("有 upsell", data["summary"]["upsell_count"])
 
-    pdf_cache: dict = {}
-
     def _lifesaver_bytes(person_key: str):
-        """Build PDF once per person_key for this render (reminders may repeat)."""
-        if person_key in pdf_cache:
-            return pdf_cache[person_key]
+        """Build PDF; reuse session cache so reminders for the same person stay fast."""
+        cache = st.session_state.setdefault("_book_pdf_ready", {})
+        if person_key in cache:
+            return cache[person_key]
         detail = store.person_detail(username, person_key)
         if not detail:
             return None
@@ -105,24 +108,52 @@ def page_client_book():
             agent=username,
         )
         name = detail["person"].get("display_name") or "client"
-        pdf_cache[person_key] = (pdf, name, detail)
-        return pdf_cache[person_key]
+        cache[person_key] = (pdf, name, detail)
+        return cache[person_key]
 
     def _pdf_button(person_key: str, *, key: str):
+        """Lazy build — avoid freezing the page by pre-rendering every PDF.
+        iPhone: prefer「直接開啟」so Safari opens the PDF instead of the blank file sheet.
+        """
+        import base64
+
+        ready_flag = f"_book_pdf_show_{key}"
+        if not st.session_state.get(ready_flag):
+            if st.button("開啟救命紙 PDF", key=f"{key}_prep", use_container_width=True):
+                try:
+                    packed = _lifesaver_bytes(person_key)
+                    if not packed:
+                        st.error("搵唔到客戶詳情。")
+                        return
+                    st.session_state[ready_flag] = True
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"PDF：{e}")
+            return
         try:
             packed = _lifesaver_bytes(person_key)
             if not packed:
                 st.caption("搵唔到客戶詳情。")
                 return
             pdf, name, _ = packed
+            b64 = base64.b64encode(pdf).decode("ascii")
+            st.markdown(
+                f'<a href="data:application/pdf;base64,{b64}" target="_blank" rel="noopener" '
+                f'download="救命紙-{name}.pdf" '
+                f'style="display:block;text-align:center;padding:0.65rem 1rem;'
+                f'background:#1a2b4c;color:#fff;border-radius:8px;font-weight:600;'
+                f'text-decoration:none;margin-bottom:0.4rem;">直接開啟救命紙</a>',
+                unsafe_allow_html=True,
+            )
             st.download_button(
-                "下載救命紙 PDF",
+                "另存 PDF 檔案",
                 data=pdf,
                 file_name=f"救命紙-{name}.pdf",
                 mime="application/pdf",
-                key=key,
+                key=f"{key}_dl",
                 use_container_width=True,
             )
+            st.caption("iPhone：優先撳「直接開啟」。若見到檔案圖示，再撳 Open in Preview。")
         except Exception as e:
             st.error(f"PDF：{e}")
 
@@ -130,7 +161,7 @@ def page_client_book():
     renewals = data["reminders"]["renewals"]
     if birthdays or renewals:
         st.markdown("### 今日／近期提醒")
-        st.caption("每個提醒都可直接下載該客人嘅救命紙。")
+        st.caption("每個提醒可開啟該客人救命紙（含四大保障 pie chart）。")
         for b in birthdays:
             st.write(f"🎂 **{b['display_name']}** 今日生日")
             c1, c2 = st.columns(2)
@@ -157,7 +188,7 @@ def page_client_book():
                 st.code(r["whatsapp"])
 
     st.markdown("### 客戶名單")
-    st.caption("撳開客人 → 最頂有「下載救命紙 PDF」。")
+    st.caption("撳開客人 →「開啟救命紙 PDF」（有四大保障 pie chart）。")
     query = st.text_input("搜尋姓名／電話", key="book_search").strip().lower()
     people = data["people"]
     if query:
