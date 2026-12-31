@@ -115,6 +115,8 @@ def test_seed_password_cannot_bypass_changed_password(users):
 def test_seed_fallback_still_works_when_account_missing(users):
     users.df = users.df[users.df.username != "Royce"]
     assert data.login("Royce", "1234")
+    users.df = users.df[users.df.username != "Bella"]
+    assert data.login("Bella", "1234")
 
 
 def test_guest_is_exempt_and_not_hashed(users):
