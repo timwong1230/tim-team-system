@@ -184,9 +184,9 @@ def _render_offer_pdf_import(quarter: str, kind: str) -> None:
 def page_quarterly_offers():
     st.markdown("## 季度優惠 & 獎賞")
     st.caption(
-        "表格一覽 · Q4 來自 FWD Flash Report（客戶優惠 PDM76/2026、"
-        "危疾全應援「100%應援您旅程」客戶優惠單張、"
-        "理財顧問獎賞 TA261048）。僅供內部參考，條款以官方文件為準。"
+        "表格一覽 · Q1 客戶優惠來自 FWD Flash Report PDM98/2026；"
+        "Q4 來自 PDM76/2026、危疾全應援「100%應援您旅程」客戶優惠單張、"
+        "理財顧問獎賞 TA261048。僅供內部參考，條款以官方文件為準。"
         "出計劃書時會自動掛上對應產品嘅客戶優惠。"
     )
 
@@ -225,9 +225,13 @@ def page_quarterly_offers():
     _render_offer_catalog(
         catalog,
         empty_hint=(
-            "呢季暫時未有資料。請確認已選 Q4，或 Reboot 後再試。"
-            if choice != "Q4"
-            else "未能載入 Q4 表格。請去 Streamlit Manage app → Reboot 後再入。"
+            "呢季未有客戶優惠表。Q1 客戶優惠已入預設；營業員獎賞請等官方 Flash Report。"
+            if choice == "Q1"
+            else (
+                "呢季暫時未有資料。Q1／Q4 有預設表，或 Reboot 後再試。"
+                if choice not in {"Q1", "Q4"}
+                else "未能載入呢季表格。請去 Streamlit Manage app → Reboot 後再入。"
+            )
         ),
         accent="#D4AF37" if kind == "customer" else "#C4895A",
     )

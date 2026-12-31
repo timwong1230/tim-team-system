@@ -77,6 +77,9 @@ def test_offers_preserve_conditions_and_isolate_quarter_kind(catalog):
     stock = c.get(url + "?quarter=Q4").json()
     assert not stock["custom"] and "PDM76" in stock["banner"]
     assert any("躉繳 <$200k" in row["offer"] for row in stock["rows"])
+    q1 = c.get(url + "?quarter=Q1").json()
+    assert not q1["custom"] and "PDM98" in q1["banner"]
+    assert any("盈·一生" in row["product"] for row in q1["rows"])
     assert c.post(url + "/leaflet").content.startswith(b"%PDF")
     key = dict(quarter="Q4", kind="customer", version=stock["version"])
     edit = dict(**key, rows=[dict(product="醫家保", offer="首年 2 個月", section="醫療")],

@@ -78,3 +78,16 @@ def test_yingyuan_still_matches_double18_not_allsupporter():
     assert "應援保" in (offer.get("product_label") or "")
     assert "全應援" not in (offer.get("product_label") or "")
     assert "雙 18" in offer["detail"] or "18%" in offer["detail"]
+
+
+def test_q1_allsupporter_and_vfamily():
+    offer = find_customer_offer(
+        "ci_essential", annual_hkd=30000, pay_term=20, quarter="Q1"
+    )
+    assert offer
+    assert "全應援" in (offer.get("product_label") or "")
+    assert "100%" in offer["detail"]
+    vfamily = find_customer_offer("vfamily", annual_hkd=4917, quarter="Q1")
+    assert vfamily and "無子女" in (vfamily.get("product_label") or "")
+    yingyuan = find_customer_offer("ci_yingyuan", annual_hkd=20000, quarter="Q1")
+    assert yingyuan and "全應援" not in (yingyuan.get("product_label") or "")
