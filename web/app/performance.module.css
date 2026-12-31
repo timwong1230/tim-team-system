@@ -91,6 +91,9 @@
 .rewards h2 { grid-column:1/-1 }
 .rewards div { background:var(--tint); border-radius:13px; padding:16px }
 .rewards div:first-of-type { background:var(--soft-gold) }
+.bonus { width:100%; border-collapse:collapse; grid-column:1/-1; font-size:14px }
+.bonus th,.bonus td { text-align:left; padding:8px; border-bottom:1px solid var(--line) }
+.bonus th { background:#f5c518; color:#1c2430 }
 .root summary { color:var(--navy); font-weight:600; padding:12px 0; min-height:44px }
 .root details + details { border-top:1px solid var(--line) }
 .coach details[open] { padding-bottom:15px }

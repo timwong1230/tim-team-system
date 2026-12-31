@@ -34,10 +34,74 @@ SEED_USERS = [
 
 MDRT_TARGET = 512_800
 Q1_TARGET = 88_000
+# 2027 team challenges (龍虎榜)
+CHALLENGE_YEAR = 2027
+Q1_VA_PRIZE = 8_800
+MDRT_FIRST_PRIZE = 20_000  # first eligible member to reach MDRT
+# Documented past MDRT (Tim: 2022 and 2023). Leader can edit the saved list.
+MDRT_CHALLENGE_PRIOR_DEFAULT = ["Tim"]
+MDRT_PRIOR_SETTING_KEY = "mdrt_challenge_prior"
+MDRT_PRIOR_NONE = "(none)"
+RECRUIT_NEW_JOINER_MIN_POLICIES = 2
+# Qualified new recruits → recruiter cash bonus (HKD). 6 means 6 or more.
+RECRUIT_BONUS_TABLE = (
+    (1, 3_000),
+    (2, 8_000),
+    (3, 13_000),
+    (4, 18_000),
+    (5, 23_000),
+    (6, 28_000),
+)
 WEEKLY_MIN_ACTS = 3
 WEEKLY_PENALTY = 100
 # Per-member yearly recruit goal (Dashboard progress bar)
 RECRUIT_YEAR_TARGET = 2
+
+
+def q1_challenge_months(year: int = CHALLENGE_YEAR) -> list[str]:
+    """Jan–Mar month keys for the challenge year's Q1 FYC."""
+    return [f"{int(year)}-01", f"{int(year)}-02", f"{int(year)}-03"]
+
+
+def parse_prior_mdrt(raw) -> list[str]:
+    """Saved prior-MDRT names. Missing setting uses the default list."""
+    if raw is None:
+        return list(MDRT_CHALLENGE_PRIOR_DEFAULT)
+    text = str(raw).strip()
+    if not text or text == MDRT_PRIOR_NONE:
+        return []
+    names = []
+    seen = set()
+    for part in text.replace("，", ",").split(","):
+        name = part.strip()
+        key = name.lower()
+        if name and key not in seen:
+            seen.add(key)
+            names.append(name)
+    return names
+
+
+def encode_prior_mdrt(names) -> str:
+    cleaned = parse_prior_mdrt(",".join(str(n).strip() for n in (names or []) if str(n).strip()))
+    return ",".join(cleaned) if cleaned else MDRT_PRIOR_NONE
+
+
+def is_prior_mdrt(username: str, prior_names) -> bool:
+    key = str(username or "").strip().lower()
+    return bool(key) and key in {str(n).strip().lower() for n in (prior_names or [])}
+
+
+def recruit_challenge_bonus(count) -> int:
+    """Cash bonus for qualified recruits. 0 below 1; 6+ pays the top tier."""
+    try:
+        n = int(float(count or 0))
+    except (TypeError, ValueError):
+        return 0
+    if n <= 0:
+        return 0
+    if n >= 6:
+        return 28_000
+    return dict(RECRUIT_BONUS_TABLE)[n]
 
 ACTIVITY_TYPES = [
     "見面 (1分)",

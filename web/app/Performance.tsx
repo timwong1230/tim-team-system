@@ -7,7 +7,7 @@ import s from "./performance.module.css";
 
 type Member = {
   username: string; mdrt: number; recruit: number; year_score: number; q1: number;
-  monthly: Record<string, number>;
+  monthly: Record<string, number>; mdrt_prior: boolean;
 };
 type Week = {
   start: string; end: string; pool: number; sponsored: boolean; winners: string[]; report?: string;
@@ -19,7 +19,11 @@ type Coach = {
 };
 type Data = {
   today: string; team_sc: number; calculated: number | null; manual: boolean; recruit: number; year_score: number;
-  targets: { mdrt: number; mdrt_year: string; recruit: number; minimum: number; penalty: number; q1: number; skipped: string[] };
+  targets: {
+    mdrt: number; mdrt_year: string; recruit: number; minimum: number; penalty: number; q1: number; skipped: string[];
+    challenge_year: number; q1_prize: number; mdrt_prize: number; mdrt_prior: string[];
+    recruit_min_policies: number; recruit_bonus: { count: number; amount: number }[];
+  };
   members: Member[]; current: Week; previous: Week; coach: Coach[] | null;
 };
 type Props = { user: User; page: "dashboard" | "ranking" };
@@ -85,10 +89,10 @@ function Summary({ data }: { data: Data }) {
 function MDRT({ data, me }: View) {
   const t = data.targets;
   return <Board title={`${t.mdrt_year} MDRT 暫時進度`} empty={!data.members.length}
-    caption={`計劃 bonus 同其他可計入額 · 目標 ${money(t.mdrt)} · 每人每年招募 ${t.recruit} 人`}>
+    caption={`計劃 bonus 同其他可計入額 · 目標 ${money(t.mdrt)} · 首位完成 MDRT 有 ${money(t.mdrt_prize)} · 之前做過 MDRT 唔計${t.mdrt_prior.length ? `（${t.mdrt_prior.join("、")}）` : ""} · 每人每年招募 ${t.recruit} 人`}>
     {[...data.members].sort((a,b) => b.mdrt-a.mdrt).map((m,i) =>
       <Row key={m.username} rank={i+1} username={m.username} mine={me === m.username}
-        value={money(m.mdrt)} badge={m.mdrt >= t.mdrt ? "MDRT 達標" : undefined}>
+        value={money(m.mdrt)} badge={m.mdrt_prior ? "往績 MDRT · 不計" : m.mdrt >= t.mdrt ? "MDRT 達標" : undefined}>
         <div className={s.dual}>
           <div>
             <p className="between"><span>MDRT · {Math.floor(percent(m.mdrt,t.mdrt))}%</span>
@@ -195,27 +199,63 @@ function Monthly({ data, me }: View) {
   </>;
 }
 
+function recruitBonus(count: number, table: { count: number; amount: number }[]) {
+  if (count <= 0) return 0;
+  const capped = Math.min(count, 6);
+  return table.find(row => row.count === capped)?.amount ?? 0;
+}
+
+function RecruitBonusTable({ data }: { data: Data }) {
+  return <table className={s.bonus}>
+    <thead><tr><th>合資格新入職營業員數目</th><th>招募者總獎金</th></tr></thead>
+    <tbody>{data.targets.recruit_bonus.map(row =>
+      <tr key={row.count}>
+        <td>{row.count >= 6 ? "6 個或以上新招募" : `${row.count} 個新招募`}</td>
+        <td>{money(row.amount)}</td>
+      </tr>)}</tbody>
+  </table>;
+}
+
 function Goals({ data, me, recruit }: View & { recruit: boolean }) {
-  const goal = recruit ? data.targets.recruit : data.targets.q1;
+  const t = data.targets;
+  const goal = recruit ? t.recruit : t.q1;
   const rows = data.members.map(m => ({ ...m, value: recruit ? m.recruit : m.q1 })).sort((a,b) => b.value-a.value);
   return <>
-    <Board title={recruit ? "招募龍虎榜" : `Q1 ${money(goal)} 挑戰`} empty={!rows.length}
-      caption={recruit ? `全年目標每人招募 ${goal} 人` : `${data.today.slice(0,4)} 年 1 月 1 日至 3 月 31 日 · 首季累積 FYC`}>
+    <Board title={recruit ? "招募龍虎榜" : `${t.challenge_year} Q1 VA Challenge`} empty={!rows.length}
+      caption={recruit
+        ? `${t.challenge_year} Recruitment Challenge · 新入職同事最少交 ${t.recruit_min_policies} 張單先計入`
+        : `${t.challenge_year} 年 1 月 1 日至 3 月 31 日 · 首位完成 ${money(t.q1)} FYC 有 ${money(t.q1_prize)} · 首位以官方業績報告最先達標為準`}>
       {rows.map((m,i) => <Row key={m.username} rank={i+1} username={m.username} mine={me === m.username}
         value={recruit ? `${m.value} / ${goal} 人` : money(m.value)}
         badge={recruit && !i && m.value > 0 ? "招募王" : undefined}>
         <Bar n={m.value} goal={goal} gold={!recruit}/>
         <p>{(Math.floor(percent(m.value,goal)*10)/10)}%{m.value >= goal && " · 達標"}
-          {recruit ? ` · 全年活動 ${m.year_score} 分` : ` · 目標 ${money(goal)}`}</p>
+          {recruit
+            ? ` · 挑戰獎金 ${money(recruitBonus(m.value, t.recruit_bonus))} · 全年活動 ${m.year_score} 分`
+            : ` · 目標 ${money(goal)}`}</p>
       </Row>)}
     </Board>
-    {!recruit && <section className={`card ${s.rewards}`}>
-      <h2><Trophy size={19}/>年度獎賞</h2>
-      <div><b>首位 MDRT · $20,000</b><p>首位完成 {money(data.targets.mdrt)} FYC</p></div>
-      <div><b>全年 FYC 冠軍 · $10,000</b><p>全年最高，最少 $180,000 FYC</p></div>
-      <div><b>招募冠軍 · 雙人來回機票</b><p>全年招募最多，最少 {data.targets.recruit} 人</p></div>
-      <div><b>每月之星 · Tim 請食飯</b><p>單月最高，最少 $20,000 FYC</p></div>
+    {recruit && <section className={`card ${s.rewards}`}>
+      <h2><Trophy size={19}/>Recruitment Challenge</h2>
+      <RecruitBonusTable data={data}/>
+      <p>現時用人手登記嘅招募人數顯示進度；合資格要新同事最少交 {t.recruit_min_policies} 張單。</p>
     </section>}
+    {!recruit && <section className={`card ${s.rewards}`}>
+      <h2><Trophy size={19}/>{t.challenge_year} 全年挑戰</h2>
+      <div><b>Q1 VA Challenge · {money(t.q1_prize)}</b><p>首位完成 {money(t.q1)} FYC。首位以官方業績報告最先達標為準</p></div>
+      <div><b>MDRT Challenge · {money(t.mdrt_prize)}</b><p>首位完成 {money(t.mdrt)} FYC。之前做過 MDRT 唔計{t.mdrt_prior.length ? `：${t.mdrt_prior.join("、")}` : ""}</p></div>
+      <div><b>Recruitment Challenge · 最高 {money(28000)}</b><p>新入職同事最少交 {t.recruit_min_policies} 張單先計入</p></div>
+      <RecruitBonusTable data={data}/>
+    </section>}
+    {!recruit && <Board title="MDRT Challenge 進度" empty={!data.members.length}
+      caption={`首位完成 ${money(t.mdrt)} FYC 有 ${money(t.mdrt_prize)}。之前做過 MDRT 唔計。`}>
+      {[...data.members].sort((a,b) => Number(a.mdrt_prior)-Number(b.mdrt_prior) || b.mdrt-a.mdrt).map((m,i) =>
+        <Row key={m.username} rank={i+1} username={m.username} mine={me === m.username}
+          value={money(m.mdrt)} badge={m.mdrt_prior ? "往績 MDRT · 不計" : m.mdrt >= t.mdrt ? "已達標" : undefined}>
+          <Bar n={m.mdrt} goal={t.mdrt} gold/>
+          <p>{m.mdrt_prior ? "之前做過 MDRT，唔計入首位" : `${Math.floor(percent(m.mdrt,t.mdrt))}% · 目標 ${money(t.mdrt)}`}</p>
+        </Row>)}
+    </Board>}
   </>;
 }
 

@@ -45,7 +45,8 @@ def board(monkeypatch):
                 setup.execute("""
                     INSERT INTO m2_fyc VALUES
                         ('Tim','YTD',100),('Tim','MDRT_2027',400),('Tim','2026-01',10),
-                        ('Tim','2026-12',80),('Mia','2026-03',45.25),('Mia','2026-04',30),
+                        ('Tim','2027-01',10),('Tim','2026-12',80),
+                        ('Mia','2026-03',45.25),('Mia','2027-03',45.25),('Mia','2026-04',30),
                         ('Ken','YTD',0),('Ken','2026-12',7),('Mia','2025-12',3000),
                         ('Former','YTD',500),('Admin','2026-12',600),('Guest','2026-01',99);
                     INSERT INTO m2_events (owner,id,act_date,points,note,outcome) SELECT *,
@@ -91,6 +92,12 @@ def test_member_scoreboard_and_permissions(board):
     assert len(members) == 4 and "ＫＫ" in members
     assert members["Tim"]["mdrt"] == 400 and members["Tim"]["q1"] == 10
     assert members["Mia"]["q1"] == 45.25
+    assert data["targets"]["challenge_year"] == 2027
+    assert data["targets"]["q1_prize"] == 8800 and data["targets"]["mdrt_prize"] == 20000
+    assert data["targets"]["recruit_min_policies"] == 2
+    assert data["targets"]["recruit_bonus"][-1] == {"count": 6, "amount": 28000}
+    assert data["targets"]["mdrt_prior"] == ["Tim"]
+    assert members["Tim"]["mdrt_prior"] and not members["Mia"]["mdrt_prior"]
     assert members["Mia"]["monthly"] == {"2026-03": 45.25, "2026-04": 30}
     week = data["current"]
     assert (week["start"], week["end"]) == ("2026-12-14", "2026-12-16")
@@ -102,6 +109,7 @@ def test_member_scoreboard_and_permissions(board):
     assert prev["rows"][0]["wk_score"] == 4 and prev["pool"] == 200 and prev["winners"] == ["Mia"]
     assert client.put(URL+"/team-sc", json={"year": 2026, "previous": None, "amount": 20}).status_code == 403
     assert client.put(URL+"/members", json=batch("recruit", "Tim", 1, 2)).status_code == 403
+    assert client.put(URL+"/mdrt-prior", json={"usernames": ["Mia"]}).status_code == 403
 
 
 def test_coach_redaction_and_sponsorship(board):
@@ -156,6 +164,11 @@ def test_leader_edits_are_atomic_and_guarded(board):
     data = client.get(URL).json()
     assert data["team_sc"] == data["calculated"] == 185.25 and data["recruit"] == 5
     assert {r["username"]: r["mdrt"] for r in data["members"]} == {"Tim": 500, "Ken": 100, "Mia": 0, "ＫＫ": 0}
+    assert client.put(URL+"/mdrt-prior", json={"usernames": ["Mia", "Nobody"]}).status_code == 422
+    assert client.put(URL+"/mdrt-prior", json={"usernames": ["Mia"]}).status_code == 200
+    saved = client.get(URL).json()
+    assert saved["targets"]["mdrt_prior"] == ["Mia"]
+    assert {r["username"]: r["mdrt_prior"] for r in saved["members"]}["Mia"]
 
 
 def test_week_crosses_year_and_empty_team(board, monkeypatch):
