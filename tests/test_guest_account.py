@@ -46,6 +46,28 @@ def test_get_team_users_excludes_guest():
         assert "Admin" in names
 
 
+def test_get_team_users_hides_kk_but_login_stays():
+    from tt_core import data as d
+    from tt_core.constants import ROSTER_HIDDEN
+
+    assert "KK" in ROSTER_HIDDEN
+    fake = pd.DataFrame(
+        [
+            {"username": "Tim", "password": "1234", "role": "Member", "team": "Tim Team", "recruit": 0, "avatar": "", "last_read": ""},
+            {"username": "KK", "password": "1234", "role": "Member", "team": "Tim Team", "recruit": 0, "avatar": "", "last_read": ""},
+            {"username": "Oscar", "password": "1234", "role": "Member", "team": "Tim Team", "recruit": 0, "avatar": "", "last_read": ""},
+        ]
+    )
+    with patch.object(d, "read_data", return_value=fake):
+        clean = set(d.get_clean_users()["username"].astype(str))
+        team = set(d.get_team_users()["username"].astype(str))
+        assert "KK" in clean
+        assert "KK" not in team
+        assert "Tim" in team and "Oscar" in team
+        rows = d.login("KK", "1234")
+        assert rows and rows[0][0] == "KK"
+
+
 def test_login_guest():
     from tt_core import data as d
 

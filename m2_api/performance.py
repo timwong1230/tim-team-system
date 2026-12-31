@@ -13,6 +13,7 @@ from tt_core import weekly_report
 from tt_core.constants import (
     CHECKIN_CHALLENGE_SKIP, IRIS_YTD_MONTH_KEY, MDRT_PROGRESS_MONTH_KEY,
     MDRT_TARGET, Q1_TARGET, RECRUIT_YEAR_TARGET, WEEKLY_MIN_ACTS, WEEKLY_PENALTY,
+    is_roster_hidden,
 )
 from tt_core.privacy import action_label, case_progress
 
@@ -37,7 +38,7 @@ def team_rows(db, today, monday):
     # Aggregate independently: joining individual events to monthly rows would
     # multiply both. A missing YTD falls back per member, just like /overview.
     months = [f"{today.year}-{m:02}" for m in range(1, 13)]
-    return db.execute("""
+    rows = db.execute("""
         WITH scores AS (
             SELECT owner,
                 sum(points) FILTER (WHERE act_date >= %(jan)s) AS year_score,
@@ -70,6 +71,7 @@ def team_rows(db, today, monday):
     """, dict(jan=today.replace(month=1, day=1), mon=monday, prev=monday-timedelta(days=7),
               today=today, months=months, q1=months[:3], mdrt=MDRT_PROGRESS_MONTH_KEY,
               ytd=IRIS_YTD_MONTH_KEY)).fetchall()
+    return [row for row in rows if not is_roster_hidden(row["username"])]
 
 
 def weekly(rows, start, end, prefix, *, report=False):

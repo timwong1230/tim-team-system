@@ -169,7 +169,7 @@ def _section_weekly_challenge():
     df, start, end = get_weekly_data()
     # Temporary skips (e.g. KK) out of challenge board + prize pool
     board = filter_checkin_challenge(df)
-    st.caption(f"本週結算區間：{start} ~ {end} · 暫時唔計 KK")
+    st.caption(f"本週結算區間：{start} ~ {end}")
     st.markdown(
         f"""
         <div class="challenge-header-box">
@@ -178,7 +178,7 @@ def _section_weekly_challenge():
             <li>結算：逢星期日晚 23:59</li>
             <li>每週活動少於 <strong>{WEEKLY_MIN_ACTS} 次</strong> → 罰款 ${WEEKLY_PENALTY}</li>
             <li>罰款注入獎金池，由最高分者獨得</li>
-            <li>獎罰唔包 Tim；暫時唔計 KK</li>
+            <li>獎罰唔包 Tim</li>
             <li>經理視圖會對住<strong>卡案清單</strong>（未跟案），唔淨係打卡次數</li>
           </ul>
         </div>

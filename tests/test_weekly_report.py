@@ -143,4 +143,5 @@ def test_app_uses_weekly_report_helper():
     src = _app_src.app_source()
     assert "build_weekly_settlement_report" in src
     assert "filter_checkin_challenge" in src
-    assert "暫時唔計 KK" in src
+    assert "filter_checkin_challenge" in src
+    assert "暫時唔計 KK" not in src

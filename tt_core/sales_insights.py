@@ -8,7 +8,14 @@ from math import ceil, isfinite
 
 import pandas as pd
 
-from tt_core.constants import GUEST_USERNAMES, INACTIVE_MEMBERS, SALES_STAGES, TRACK_SALES, WEEKLY_MIN_ACTS
+from tt_core.constants import (
+    GUEST_USERNAMES,
+    INACTIVE_MEMBERS,
+    ROSTER_HIDDEN,
+    SALES_STAGES,
+    TRACK_SALES,
+    WEEKLY_MIN_ACTS,
+)
 from tt_core.privacy import case_progress
 from tt_core.weekly_report import is_checkin_challenge_skipped
 
@@ -21,7 +28,7 @@ def _scope(frame: pd.DataFrame, owner: str | None) -> pd.DataFrame:
         return frame.iloc[:0].copy()
     names = frame["username"].fillna("").astype(str)
     keep = names.str.strip().ne("") & ~names.str.lower().isin(
-        [n.lower() for n in GUEST_USERNAMES + INACTIVE_MEMBERS]
+        [n.lower() for n in GUEST_USERNAMES + INACTIVE_MEMBERS + ROSTER_HIDDEN]
     )
     if owner is not None:
         keep &= names.eq(owner)

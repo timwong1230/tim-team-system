@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from tt_core import coach_tim, commission, sales_insights as insights
 from tt_core.constants import (
     IRIS_YTD_MONTH_KEY, MDRT_PROGRESS_MONTH_KEY, MDRT_TARGET, Q1_TARGET, WEEKLY_MIN_ACTS,
+    is_roster_hidden,
 )
 from tt_core.weekly_report import is_checkin_challenge_skipped
 
@@ -127,7 +128,7 @@ def estimate(body: Deal, user=Depends(auth.current_user)):
 
 def team_summary(db, today):
     # Aggregate independently to avoid multiplying scores by the number of cases.
-    return db.execute("""
+    rows = db.execute("""
         SELECT username, coalesce(w.activities,0) AS activities, coalesce(c.due,0) AS due,
                coalesce(c.stalled,0) AS stalled, coalesce(c.pipeline,0) AS pipeline,
                coalesce(f.amount,0) AS mdrt
@@ -144,6 +145,7 @@ def team_summary(db, today):
         WHERE u.active AND u.role='Member' ORDER BY due DESC, username
     """, (today-timedelta(days=today.weekday()), today, today,
           today-timedelta(days=insights.STALL_DAYS), MDRT_PROGRESS_MONTH_KEY)).fetchall()
+    return [row for row in rows if not is_roster_hidden(row["username"])]
 
 
 @app.get("/api/overview")
