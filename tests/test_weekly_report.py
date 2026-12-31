@@ -30,8 +30,12 @@ def _df(rows):
 
 def test_kk_is_temporarily_skipped():
     assert "KK" in CHECKIN_CHALLENGE_SKIP
+    assert "Bella" in CHECKIN_CHALLENGE_SKIP
+    assert "Royce" in CHECKIN_CHALLENGE_SKIP
     assert is_checkin_challenge_skipped("KK")
     assert is_checkin_challenge_skipped("kk")
+    assert is_checkin_challenge_skipped("Bella")
+    assert is_checkin_challenge_skipped("royce")
     assert not is_checkin_challenge_skipped("Oscar")
 
 
@@ -56,16 +60,25 @@ def test_kk_never_on_penalty_or_detail():
             {"username": "Oscar", "wk_score": 3, "wk_count": 3},
             {"username": "Hanes", "wk_score": 3, "wk_count": 3},
             {"username": "KK", "wk_score": 0, "wk_count": 0},
+            {"username": "Bella", "wk_score": 0, "wk_count": 0},
+            {"username": "Royce", "wk_score": 0, "wk_count": 0},
         ]
     )
     losers = pick_losers(wk)
-    assert "KK" not in set(losers["username"].astype(str))
+    names = set(losers["username"].astype(str))
+    assert "KK" not in names
+    assert "Bella" not in names
+    assert "Royce" not in names
     report = build_weekly_settlement_report(wk, "2026-10-19", "2026-10-25")
     assert "❌ KK" not in report
+    assert "❌ Bella" not in report
+    assert "❌ Royce" not in report
     assert "KK:" not in report  # hidden from 詳細戰況
+    assert "Bella:" not in report
+    assert "Royce:" not in report
     assert "Oscar" in report and "Hanes" in report
     assert "Tim: 5分" in report
-    assert "暫時唔計：KK" in report
+    assert "暫時唔計：KK、Bella、Royce" in report
     assert not report_mentions_skipped(report)
 
 
@@ -89,6 +102,8 @@ def test_kk_filtered_from_challenge_board():
         [
             {"username": "Oscar", "wk_score": 3, "wk_count": 3},
             {"username": "KK", "wk_score": 0, "wk_count": 0},
+            {"username": "Bella", "wk_score": 0, "wk_count": 0},
+            {"username": "Royce", "wk_score": 0, "wk_count": 0},
         ]
     )
     board = filter_checkin_challenge(wk)
@@ -144,4 +159,4 @@ def test_app_uses_weekly_report_helper():
     assert "build_weekly_settlement_report" in src
     assert "filter_checkin_challenge" in src
     assert "filter_checkin_challenge" in src
-    assert "暫時唔計 KK" not in src
+    assert "暫時唔計 Bella、Royce" in src
