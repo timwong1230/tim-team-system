@@ -2,6 +2,15 @@
 
 INACTIVE_MEMBERS = ["Wilson", "Catherine", "Maggie"]
 
+# Can log in to look around, but not a TIM TEAM downline — hidden from
+# Dashboard／打卡／業績／招募 team lists. KK is Tim's upline.
+ROSTER_HIDDEN = ["KK"]
+
+
+def is_roster_hidden(username: str) -> bool:
+    key = str(username or "").strip().lower()
+    return key in {n.lower() for n in ROSTER_HIDDEN}
+
 # Temporarily skip from 打卡 weekly challenge (fines / MVP / war report / 欠活動)
 # Can still log in and check in; just not scored in the challenge for now.
 CHECKIN_CHALLENGE_SKIP = ["KK"]

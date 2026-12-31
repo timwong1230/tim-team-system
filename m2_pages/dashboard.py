@@ -494,7 +494,7 @@ def page_dashboard():
     if is_leader:
         with st.expander("每週戰報生成器（Leader）", expanded=False):
             st.caption(
-                "獎罰唔包 Tim（分數照顯示）；暫時唔計 KK。"
+                "獎罰唔包 Tim（分數照顯示）。"
                 "無人罰款時 Tim 獎 $100 俾最高分同事；若 Tim 最高分則獎第 2 高。"
             )
             if st.button("生成上週結算戰報", key="dash_weekly_report"):

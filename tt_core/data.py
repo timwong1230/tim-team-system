@@ -16,6 +16,7 @@ from tt_core.constants import (
     GUEST_ROLE,
     GUEST_USERNAMES,
     INACTIVE_MEMBERS,
+    ROSTER_HIDDEN,
     MDRT_TARGET,
     RECRUIT_YEAR_TARGET,
     SEED_USERS,
@@ -62,12 +63,14 @@ def get_clean_users() -> pd.DataFrame:
 
 
 def get_team_users() -> pd.DataFrame:
-    """Roster for 打卡／業績／招募 — excludes Guest trial accounts."""
+    """Roster for 打卡／業績／招募 — excludes Guest trial and roster-hidden visitors."""
     df = get_clean_users()
     if df.empty:
         return df
     guest_names = {x.lower() for x in GUEST_USERNAMES}
-    mask = df["username"].astype(str).str.strip().str.lower().isin(guest_names)
+    hidden = {x.lower() for x in ROSTER_HIDDEN}
+    names = df["username"].astype(str).str.strip().str.lower()
+    mask = names.isin(guest_names) | names.isin(hidden)
     if "role" in df.columns:
         mask = mask | (df["role"].astype(str).str.strip().str.lower() == GUEST_ROLE.lower())
     return df[~mask].copy()

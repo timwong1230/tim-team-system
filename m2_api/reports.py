@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, StrictBool
 from tt_core.constants import (
     IRIS_AGENT_ALIASES, IRIS_CODE_ALIASES, IRIS_MONTH_ALIASES,
     IRIS_MONTHLY_COMPLETION_ALIASES, MDRT_CREDIT_ALIASES, MDRT_PROGRESS_MONTH_KEY,
+    is_roster_hidden,
 )
 from tt_core.iris import normalize_month
 
@@ -255,10 +256,11 @@ def parse(raw, filename, kind):
 
 
 def members(db):
-    return db.execute("""
+    rows = db.execute("""
         SELECT username, code FROM m2_users LEFT JOIN m2_report_agents USING (username)
         WHERE active AND role='Member' ORDER BY username
     """).fetchall()
+    return [row for row in rows if not is_roster_hidden(row["username"])]
 
 
 @router.get("")
