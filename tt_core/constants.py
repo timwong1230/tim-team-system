@@ -28,6 +28,7 @@ SEED_USERS = [
     ("Oscar", "1234", "Member"),
     ("KK", "1234", "Member"),
     ("Royce", "1234", "Member"),
+    ("Bella", "1234", "Member"),
     ("guest", "1234", "Guest"),
 ]
 
