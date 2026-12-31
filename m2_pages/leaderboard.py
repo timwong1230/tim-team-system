@@ -6,9 +6,10 @@ so it shares app.py globals such as `st`, `user` and `is_leader`.
 
 def _section_monthly():
     """每月業績 content (used inside 業績龍虎榜 tabs)."""
+    year = datetime.date.today().year
     m = st.selectbox(
         "月份",
-        [f"2026-{i:02d}" for i in range(1, 13)],
+        [f"{year}-{i:02d}" for i in range(1, 13)],
         index=datetime.date.today().month - 1,
         key="perf_lb_month",
     )
@@ -55,24 +56,27 @@ def _section_year_goal():
     st.markdown(
         f"""
         <div class="challenge-header-box">
-          <strong>Q1 {Q1_TARGET:,} Challenge（1/1 – 31/3）</strong><br>
-          第一季累積 FYC 達 HK$ {Q1_TARGET:,} — MDRT 入場券。
+          <strong>{CHALLENGE_YEAR} Q1 VA Challenge（1/1 – 31/3）</strong><br>
+          首位完成 HK$ {Q1_TARGET:,} FYC，獎金 HK$ {Q1_VA_PRIZE:,}。
         </div>
         """,
         unsafe_allow_html=True,
     )
+    st.caption("已達標只代表累積 FYC 已到目標；首位以官方業績報告最先達標為準。")
     if not q1_df.empty:
         for _, r in q1_df.sort_values(by="q1_total", ascending=False).iterrows():
-            progress = min(r["q1_total"] / Q1_TARGET, 1.0) if Q1_TARGET else 0
+            q1_total = float(r["q1_total"] or 0)
+            progress = min(q1_total / Q1_TARGET, 1.0) if Q1_TARGET else 0
+            reached = " · 已達標" if q1_total >= Q1_TARGET else ""
             st.markdown(
                 f"""
                 <div class="tt-card" style="margin-bottom:10px;display:flex;gap:14px;align-items:center;">
                   <img src="{r['avatar']}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;">
                   <div style="flex:1;">
                     <div style="font-weight:700;">{r['username']}</div>
-                    <div>${r['q1_total']:,.0f}</div>
+                    <div>${q1_total:,.0f}</div>
                     <div class="tt-progress-wrap"><div class="tt-progress-bar" style="width:{progress*100}%;"></div></div>
-                    <div class="tt-hint">Target: ${Q1_TARGET:,} ({progress*100:.1f}%)</div>
+                    <div class="tt-hint">Target: ${Q1_TARGET:,} ({progress*100:.1f}%){reached}</div>
                   </div>
                 </div>
                 """,
@@ -81,37 +85,85 @@ def _section_year_goal():
     else:
         st.info("暫無 Q1 業績數據")
 
-    st.markdown("### 年度獎賞")
+    st.markdown("### 2027 全年挑戰")
     c1, c2 = st.columns(2)
     with c1:
         st.markdown(
             '<div class="reward-card-premium"><span class="reward-icon">🚀</span>'
-            '<p class="reward-title-p">1st MDRT</p><p class="reward-prize-p">$20,000 Cash</p>'
-            '<p class="reward-desc-p">首位完成 $512,800 FYC 者獨得</p></div>',
+            '<p class="reward-title-p">MDRT Challenge</p>'
+            f'<p class="reward-prize-p">${MDRT_FIRST_PRIZE:,} Cash</p>'
+            f'<p class="reward-desc-p">首位完成 {CHALLENGE_YEAR} MDRT（${MDRT_TARGET:,} FYC）。之前做過 MDRT 唔計</p></div>',
             unsafe_allow_html=True,
         )
     with c2:
         st.markdown(
-            '<div class="reward-card-premium"><span class="reward-icon">👑</span>'
-            '<p class="reward-title-p">Top FYC 冠軍</p><p class="reward-prize-p">$10,000 Cash</p>'
-            '<p class="reward-desc-p">全年業績最高者 (需 Min. 180,000 FYC)</p></div>',
+            '<div class="reward-card-premium"><span class="reward-icon">🤝</span>'
+            '<p class="reward-title-p">Recruitment Challenge</p>'
+            '<p class="reward-prize-p">最高 HK$28,000</p>'
+            f'<p class="reward-desc-p">新入職同事最少交 {RECRUIT_NEW_JOINER_MIN_POLICIES} 張單先計入</p></div>',
             unsafe_allow_html=True,
         )
-    c3, c4 = st.columns(2)
-    with c3:
-        st.markdown(
-            '<div class="reward-card-premium"><span class="reward-icon">✈️</span>'
-            '<p class="reward-title-p">招募冠軍</p><p class="reward-prize-p">雙人來回機票</p>'
-            '<p class="reward-desc-p">全年招募人數最多者 (需 Min. 2人)</p></div>',
-            unsafe_allow_html=True,
+    rows = "".join(
+        f"<tr><td>{'6 個或以上' if n >= 6 else f'{n} 個'}新招募</td>"
+        f"<td>HK${amt:,}</td></tr>"
+        for n, amt in RECRUIT_BONUS_TABLE
+    )
+    st.markdown(
+        f"""
+        <table style="width:100%;border-collapse:collapse;margin:8px 0 12px;font-size:14px;">
+          <thead>
+            <tr style="background:#F5C518;color:#1C2430;">
+              <th style="text-align:left;padding:8px;">合資格新入職營業員數目</th>
+              <th style="text-align:left;padding:8px;">招募者總獎金（HK$）</th>
+            </tr>
+          </thead>
+          <tbody>{rows}</tbody>
+        </table>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        f"新入職同事最少交 {RECRUIT_NEW_JOINER_MIN_POLICIES} 張單先計入合資格人數。"
+        "現時排名用人手登記嘅招募人數；合資格與否以交單紀錄為準。"
+    )
+    prior = load_prior_mdrt_names()
+    mdrt_df = get_data("MDRT_2027")
+    if mdrt_df is not None and not mdrt_df.empty:
+        st.markdown("### MDRT Challenge 進度")
+        prior_text = "、".join(prior) if prior else "未有"
+        st.caption(
+            f"首位完成 ${MDRT_TARGET:,} FYC 可得 ${MDRT_FIRST_PRIZE:,}。"
+            f"之前做過 MDRT 唔計（{prior_text}）。"
+            "首位以官方業績報告最先達標為準。"
         )
-    with c4:
-        st.markdown(
-            '<div class="reward-card-premium"><span class="reward-icon">🍽️</span>'
-            '<p class="reward-title-p">Monthly Star</p><p class="reward-prize-p">Tim 請食飯</p>'
-            '<p class="reward-desc-p">單月 FYC 最高者 (需 Min. $20k)</p></div>',
-            unsafe_allow_html=True,
+        render_rank_cards(mdrt_df, mode="mdrt", prior_mdrt=prior)
+    if is_leader:
+        users = get_team_users()
+        options = (
+            sorted(users.loc[users["role"] == "Member", "username"].astype(str).tolist())
+            if users is not None and not users.empty
+            else []
         )
+        if not options:
+            from tt_core.constants import SEED_USERS, is_roster_hidden
+
+            options = sorted(
+                name for name, _pw, role in SEED_USERS
+                if role == "Member" and not is_roster_hidden(name)
+            )
+        with st.expander("設定之前做過 MDRT 嘅同事", expanded=False):
+            picked = st.multiselect(
+                "之前做過 MDRT（唔計入挑戰）",
+                options,
+                default=[n for n in prior if n in options],
+                key="mdrt_prior_pick",
+            )
+            if st.button("儲存往績 MDRT", key="mdrt_prior_save"):
+                if _set_setting(MDRT_PRIOR_SETTING_KEY, encode_prior_mdrt(picked)):
+                    st.success("已更新 MDRT Challenge 唔計名單。")
+                    st.rerun()
+                else:
+                    st.error("儲存失敗，請再試。")
 
 
 def _render_stuck_case_rows(stuck: pd.DataFrame, *, key_prefix: str) -> None:
@@ -299,7 +351,30 @@ def _section_weekly_challenge():
 
 def _section_recruit():
     """招募龍虎榜 content (used inside 龍虎榜 tabs)."""
-    st.caption(f"按招募人數排名 · 年度目標每人 {RECRUIT_YEAR_TARGET} 人")
+    st.caption(
+        f"{CHALLENGE_YEAR} Recruitment Challenge · 按合資格新入職人數計獎金 · "
+        f"新入職同事最少交 {RECRUIT_NEW_JOINER_MIN_POLICIES} 張單"
+    )
+    rows = "".join(
+        f"<tr><td>{'6 個或以上' if n >= 6 else f'{n} 個'}新招募</td>"
+        f"<td>HK${amt:,}</td></tr>"
+        for n, amt in RECRUIT_BONUS_TABLE
+    )
+    st.markdown(
+        f"""
+        <table style="width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:14px;">
+          <thead>
+            <tr style="background:#F5C518;color:#1C2430;">
+              <th style="text-align:left;padding:8px;">合資格新入職營業員數目</th>
+              <th style="text-align:left;padding:8px;">招募者總獎金（HK$）</th>
+            </tr>
+          </thead>
+          <tbody>{rows}</tbody>
+        </table>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption("現時用人手登記嘅招募人數顯示進度；合資格要新同事最少交 2 張單。")
     df = get_data("Yearly")
     if df.empty:
         st.info("暫無招募數據")

@@ -11,9 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from tt_core import weekly_report
 from tt_core.constants import (
-    CHECKIN_CHALLENGE_SKIP, IRIS_YTD_MONTH_KEY, MDRT_PROGRESS_MONTH_KEY,
-    MDRT_TARGET, Q1_TARGET, RECRUIT_YEAR_TARGET, WEEKLY_MIN_ACTS, WEEKLY_PENALTY,
-    is_roster_hidden,
+    CHALLENGE_YEAR, CHECKIN_CHALLENGE_SKIP, IRIS_YTD_MONTH_KEY, MDRT_FIRST_PRIZE,
+    MDRT_CHALLENGE_PRIOR_DEFAULT, MDRT_PRIOR_SETTING_KEY, MDRT_PROGRESS_MONTH_KEY,
+    MDRT_TARGET, Q1_TARGET, Q1_VA_PRIZE, RECRUIT_BONUS_TABLE,
+    RECRUIT_NEW_JOINER_MIN_POLICIES, RECRUIT_YEAR_TARGET, WEEKLY_MIN_ACTS,
+    WEEKLY_PENALTY, encode_prior_mdrt, is_prior_mdrt, is_roster_hidden,
+    parse_prior_mdrt, q1_challenge_months,
 )
 from tt_core.privacy import action_label, case_progress
 
@@ -69,7 +72,7 @@ def team_rows(db, today, monday):
         WHERE u.active AND u.role='Member'
         ORDER BY lower(username), username
     """, dict(jan=today.replace(month=1, day=1), mon=monday, prev=monday-timedelta(days=7),
-              today=today, months=months, q1=months[:3], mdrt=MDRT_PROGRESS_MONTH_KEY,
+              today=today, months=months, q1=q1_challenge_months(CHALLENGE_YEAR), mdrt=MDRT_PROGRESS_MONTH_KEY,
               ytd=IRIS_YTD_MONTH_KEY)).fetchall()
     return [row for row in rows if not is_roster_hidden(row["username"])]
 
@@ -128,6 +131,7 @@ def performance(user=Depends(current_user)):
         rows = team_rows(db, today, monday)
         sc = db.execute("SELECT amount FROM m2_team_sc WHERE year=%s", (today.year,)).fetchone()
         coach = coaching(db, rows, today) if manager else None
+        prior = prior_mdrt_names(db)
     calculated = sum(r["ytd"] for r in rows)
     return dict(
         today=today, team_sc=sc["amount"] if sc else calculated, manual=sc is not None,
@@ -135,8 +139,13 @@ def performance(user=Depends(current_user)):
         recruit=sum(r["recruit"] for r in rows), year_score=sum(r["year_score"] for r in rows),
         targets=dict(mdrt=MDRT_TARGET, mdrt_year=MDRT_PROGRESS_MONTH_KEY.split("_")[-1],
                      recruit=RECRUIT_YEAR_TARGET, q1=Q1_TARGET, minimum=WEEKLY_MIN_ACTS,
-                     penalty=WEEKLY_PENALTY, skipped=CHECKIN_CHALLENGE_SKIP),
-        members=[{k: r[k] for k in ("username", "recruit", "year_score", "mdrt", "q1", "monthly")}
+                     penalty=WEEKLY_PENALTY, skipped=CHECKIN_CHALLENGE_SKIP,
+                     challenge_year=CHALLENGE_YEAR, q1_prize=Q1_VA_PRIZE,
+                     mdrt_prize=MDRT_FIRST_PRIZE, mdrt_prior=prior,
+                     recruit_min_policies=RECRUIT_NEW_JOINER_MIN_POLICIES,
+                     recruit_bonus=[{"count": n, "amount": amt} for n, amt in RECRUIT_BONUS_TABLE]),
+        members=[{**{k: r[k] for k in ("username", "recruit", "year_score", "mdrt", "q1", "monthly")},
+                  "mdrt_prior": is_prior_mdrt(r["username"], prior)}
                  for r in rows],
         current=weekly(rows, monday, today, "wk"),
         previous=weekly(rows, monday-timedelta(days=7), monday-timedelta(days=1), "prev", report=manager),
@@ -168,6 +177,41 @@ class Adjustments(BaseModel):
     field: Literal["mdrt", "monthly", "recruit"]
     month: str | None = Field(default=None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
     changes: list[Change] = Field(min_length=1, max_length=500)
+
+
+def prior_mdrt_names(db):
+    row = db.execute(
+        "SELECT value FROM m2_challenge_settings WHERE key=%s", (MDRT_PRIOR_SETTING_KEY,)
+    ).fetchone()
+    if not row:
+        return list(MDRT_CHALLENGE_PRIOR_DEFAULT)
+    return parse_prior_mdrt(row["value"])
+
+
+class PriorMDRT(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    usernames: list[str] = Field(default_factory=list, max_length=500)
+
+
+@router.put("/mdrt-prior", dependencies=[Depends(leader)])
+def set_mdrt_prior(body: PriorMDRT):
+    names = parse_prior_mdrt(encode_prior_mdrt(body.usernames))
+    with connection() as db:
+        known = {
+            row["username"].lower()
+            for row in db.execute(
+                "SELECT username FROM m2_users WHERE active AND role='Member'"
+            ).fetchall()
+            if not is_roster_hidden(row["username"])
+        }
+        if any(name.lower() not in known for name in names):
+            raise HTTPException(422, "請只選擇在職團隊成員。")
+        db.execute(
+            """INSERT INTO m2_challenge_settings (key, value) VALUES (%s, %s)
+               ON CONFLICT (key) DO UPDATE SET value=excluded.value""",
+            (MDRT_PRIOR_SETTING_KEY, encode_prior_mdrt(names)),
+        )
+    return {"ok": True, "usernames": names}
 
 
 def check_current(matches):

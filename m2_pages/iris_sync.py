@@ -194,7 +194,7 @@ def page_iris_sync():
         st.divider()
         month_drive = st.selectbox(
             "Daily report 若無月份欄，使用此月份",
-            [f"2026-{i:02d}" for i in range(1, 13)],
+            [f"{datetime.date.today().year}-{i:02d}" for i in range(1, 13)],
             index=max(0, datetime.date.today().month - 1),
             key="iris_drive_month",
         )
@@ -327,7 +327,7 @@ def page_iris_sync():
         default_month = datetime.date.today().strftime("%Y-%m")
         month_choice = st.selectbox(
             "Daily report 若無月份欄，使用此月份",
-            [f"2026-{i:02d}" for i in range(1, 13)],
+            [f"{datetime.date.today().year}-{i:02d}" for i in range(1, 13)],
             index=max(0, datetime.date.today().month - 1),
             key="manual_month_choice",
         )

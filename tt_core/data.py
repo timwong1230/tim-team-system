@@ -17,8 +17,13 @@ from tt_core.constants import (
     GUEST_USERNAMES,
     INACTIVE_MEMBERS,
     ROSTER_HIDDEN,
+    CHALLENGE_YEAR,
+    MDRT_CHALLENGE_PRIOR_DEFAULT,
+    MDRT_PRIOR_SETTING_KEY,
     MDRT_TARGET,
+    parse_prior_mdrt,
     RECRUIT_YEAR_TARGET,
+    q1_challenge_months,
     SEED_USERS,
     SHEET_SCHEMAS,
     WEEKLY_MIN_ACTS,
@@ -964,6 +969,19 @@ def set_mdrt_progress(username: str, amount: float) -> None:
     upd_fyc(username, "MDRT_2027", float(amount), source="mdrt_progress")
 
 
+def load_prior_mdrt_names() -> list[str]:
+    """Members who already achieved MDRT before this challenge. Missing setting defaults to Tim."""
+    try:
+        df = read_data("system_settings")
+        if df is not None and not df.empty and "key" in df.columns:
+            hit = df[df["key"].astype(str) == MDRT_PRIOR_SETTING_KEY]
+            if not hit.empty:
+                return parse_prior_mdrt(hit.iloc[0].get("value", ""))
+    except Exception:
+        pass
+    return list(MDRT_CHALLENGE_PRIOR_DEFAULT)
+
+
 def get_q1_data() -> pd.DataFrame:
     users = get_team_users()
     users = users[users["role"] == "Member"][["username", "avatar"]]
@@ -975,7 +993,7 @@ def get_q1_data() -> pd.DataFrame:
         fyc_df["month"] = fyc_df["month"].astype(str).str.strip()
         fyc_df["amount"] = pd.to_numeric(fyc_df["amount"], errors="coerce").fillna(0)
         q1 = fyc_df[
-            fyc_df["month"].isin(["2026-01", "2026-02", "2026-03"])
+            fyc_df["month"].isin(q1_challenge_months(CHALLENGE_YEAR))
             & (~fyc_df["month"].isin({"YTD", "MDRT_2027"}))
         ]
         q1_sum = (

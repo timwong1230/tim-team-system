@@ -169,6 +169,7 @@ def render_rank_cards(
     *,
     mode: str = "mdrt",
     month_label: str = "",
+    prior_mdrt: list | None = None,
 ) -> None:
     """
     Card-style leaderboard.
@@ -206,7 +207,12 @@ def render_rank_cards(
         recruit = int(row.get("recruit", 0) or 0)
         score = int(row.get("Total_Score", 0) or 0)
         chip = ""
-        if mode == "mdrt" and pct >= 100:
+        if mode == "mdrt" and is_prior_mdrt(row.get("username", ""), prior_mdrt or []):
+            chip = (
+                '<span style="display:inline-block;margin-left:6px;background:#EEF1F4;color:#4B5563;'
+                'border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;">往績 MDRT · 不計</span>'
+            )
+        elif mode == "mdrt" and pct >= 100:
             chip = (
                 '<span style="display:inline-block;margin-left:6px;background:#F7F1DE;color:#7A6420;'
                 'border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;">MDRT</span>'
@@ -467,8 +473,10 @@ def render_recruit_cards(df: pd.DataFrame) -> None:
                 '<span style="display:inline-block;margin-left:6px;background:#D1FAE5;color:#065F46;'
                 'border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;">達標</span>'
             )
+        bonus = recruit_challenge_bonus(recruit)
         meta = (
             f"<span>目標 <strong style='color:#1C2430;'>{RECRUIT_YEAR_TARGET}</strong> 人／年</span>"
+            f"<span>挑戰獎金 <strong style='color:#1C2430;'>HK${bonus:,}</strong></span>"
             f"<span>全年活動分 <strong style='color:#1C2430;'>{score}</strong></span>"
         )
         parts.append(
@@ -548,6 +556,7 @@ def page_dashboard():
     st.markdown("### Leaderboard")
     st.caption(
         f"2027 MDRT 目標 ${MDRT_TARGET:,.0f} 暫時進度 · "
+        f"首位完成 MDRT 有 ${MDRT_FIRST_PRIZE:,}（之前做過 MDRT 唔計） · "
         f"招募目標每人 {RECRUIT_YEAR_TARGET} 人／年（進度條按比例顯示）"
     )
     user_list = df["username"].tolist() if not df.empty else []
@@ -588,7 +597,12 @@ def page_dashboard():
             st.caption("日常請用「業績報告同步」上傳 Daily / MDRT report。呢度只係後備人手修正。")
             c_a, c_b, c_c = st.columns(3)
             tgt = c_a.selectbox("User", user_list)
-            mth = c_b.selectbox("Month", [f"2026-{i:02d}" for i in range(1, 13)])
+            year = datetime.date.today().year
+            mth = c_b.selectbox(
+                "Month",
+                [f"{year}-{i:02d}" for i in range(1, 13)],
+                index=datetime.date.today().month - 1,
+            )
             amt = c_c.number_input("Amount", step=1000)
             if st.button("Save FYC"):
                 if save(lambda: upd_fyc(tgt, mth, amt, source="manual"), "FYC 已更新"):
